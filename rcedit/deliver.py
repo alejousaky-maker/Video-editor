@@ -36,6 +36,14 @@ def pick_thumbnail(video: Path, tl: dict, out_dir: Path, title: str | None) -> d
         expo = 1 - abs(float(g.mean()) - 125) / 125
         role_bonus = {"hero": 1.0, "model": 0.8, "product": 0.7, "hook": 0.5}.get(s.get("role"), 0)
         score = 0.4 * np.log1p(sharp) + 0.04 * chroma + 1.2 * expo + role_bonus
+        if s.get("punch", 1.0) > 1.2:
+            score -= 1.5  # tight variation crops cut heads/hems: bad covers
+        prod = (tl.get("brief") or {}).get("product")
+        if prod:
+            import re
+            toks = {t for t in re.findall(r"[a-z]+", prod.lower()) if len(t) > 2}
+            if any(t in Path(s["src"]).stem.lower() for t in toks):
+                score += 2.0  # the cover shows the product the post is about
         if s.get("role") == "flaw":
             continue  # never sell with the flaw shot as cover (it is shown honestly in the edit)
         cands.append({"t": round(float(t), 3), "shot": s["id"], "score": round(float(score), 3), "src": s["src"],
@@ -61,16 +69,33 @@ def _frame_full(video: Path, t: float) -> Image.Image:
 
 
 def compose_thumb(base: Image.Image, title: str | None, variant: int = 0) -> Image.Image:
+    """Title goes in the open area above or below the subject (never across a face or the garment)."""
     im = base.convert("RGBA")
     if title:
-        # darken top band for legibility, then a poster title
-        grad = np.zeros((H, W, 4), np.uint8)
-        a = np.clip(np.linspace(170, 0, 700), 0, 255).astype(np.uint8)
-        grad[:700, :, 3] = a[:, None]
-        im.alpha_composite(Image.fromarray(grad, "RGBA"))
         style = ["poster", "sticker", "shrikhand"][variant % 3]
+        small = np.array(base.convert("RGB").resize((108, 192)))
+        box, _ = AN.subject_box(small)
+        if box == [0.1, 0.1, 0.9, 0.9]:  # busy scene, subject unknown: protect faces (top), title goes low
+            box = [0.1, 0.0, 0.9, 0.62]
+        top_free, bot_free = box[1] * H, (1 - box[3]) * H
         t = render_text(title, style, max_w=940)
-        im.alpha_composite(t, ((W - t.width) // 2, 300))
+        for _ in range(6):
+            if t.height <= max(top_free - 260, bot_free - 420, 0) or t.height < 260:
+                break
+            t = render_text(title, style, size=int((t.height * 0.8) / max(1, t.height) * 150 * 0.8), max_w=940)
+        grad = np.zeros((H, W, 4), np.uint8)
+        fits_top = top_free - 260 >= t.height
+        fits_bot = bot_free - 420 >= t.height
+        if fits_top or (not fits_bot and top_free > 0.35 * H):  # title above the subject (below top UI)
+            y = int(max(250, min(top_free - t.height - 20, 300)))
+            a = np.clip(np.linspace(170, 0, y + t.height + 200), 0, 255).astype(np.uint8)
+            grad[: a.size, :, 3] = a[:, None]
+        else:  # below the subject, above the caption/CTA UI
+            y = int(min(1450 - t.height, H - bot_free + 30)) if fits_bot else 1450 - t.height
+            a = np.clip(np.linspace(0, 170, H - y + 200), 0, 255).astype(np.uint8)
+            grad[H - a.size:, :, 3] = a[:, None]
+        im.alpha_composite(Image.fromarray(grad, "RGBA"))
+        im.alpha_composite(t, ((W - t.width) // 2, y))
     return im.convert("RGB")
 
 
