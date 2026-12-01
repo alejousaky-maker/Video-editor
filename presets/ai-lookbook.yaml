@@ -11,12 +11,12 @@ sections:
   - {name: look2, bars: 1, beats_per_shot: [2, 2], pick: [model], per_model: true, label: "LOOK {n} — {model}", sfx_start: camera-shutter, transition: flash, stretch: true}
   - {name: look3, bars: 1, beats_per_shot: [2, 2], pick: [model, product], per_model: true, label: "LOOK {n} — {model}", sfx_start: camera-shutter, transition: flash}
   - {name: cta,   bars: 1, beats_per_shot: [4], pick: [hero, product, model], text: cta, allow_flaw: false, pick_mode: best}
-look: {grade: kodak, grade_strength: 0.55, grain: 0.22, vhs: false, vignette: true, leaks: true}
+look: {grade: kodak, grade_strength: 0.55, grain: 0.22, vhs: false, vignette: true, leaks: false}
 camera: {still_moves: [auto, pull_out, drift, push_in], amount: 0.07, handheld: 0.35}
 transitions: {section: flash}
 typography:
   hook: {style: serif, anim: drift, pos: top}
-  label: {style: serif_small, anim: fade, pos: bottom}
+  label: {style: serif_small, anim: fade, pos: bottom, size: 46}
   line: {style: serif_small, anim: fade}
   cta:  {style: sticker, anim: pop, pos: center}
 sfx: {text_hit: null, section: camera-shutter, gain_db: -10, density: medium}

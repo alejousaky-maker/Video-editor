@@ -93,8 +93,11 @@ def _text_w(s: str, f, tracking: int) -> int:
 
 
 def render_text(text: str, style: str = "poster", size: float | None = None, max_w: int = 900,
-                color: str | None = None) -> Image.Image:
+                color: str | None = None, plate: str | None = None) -> Image.Image:
     st = dict(STYLES.get(style, STYLES["poster"]))
+    if plate and not st.get("box"):  # legibility plate behind plain text on busy backgrounds
+        st["box"] = plate
+        st.setdefault("pad", (26, 12))
     if st.get("case") == "upper":
         text = text.upper()
     sz = int(size or st["size"])
@@ -122,7 +125,7 @@ def render_text(text: str, style: str = "poster", size: float | None = None, max
     d = ImageDraw.Draw(im)
     if st.get("box"):
         box = [m, m, m + tw + 2 * padx, m + th + 2 * pady]
-        d.rounded_rectangle(box, radius=10, fill=_rgba(st["box"]))
+        d.rounded_rectangle(box, radius=10, fill=_rgba(st["box"], 200 if plate else 255))
         if st.get("tape"):  # torn tape edges
             rng = np.random.default_rng(len(text))
             for x in range(box[0], box[2], 9):
@@ -209,7 +212,9 @@ def light_leak_img(seed: int = 0) -> Image.Image:
     yy, xx = np.mgrid[0:H // 4, 0:W // 4].astype(np.float32)
     out = np.zeros((H // 4, W // 4, 4), np.float32)
     for _ in range(3):
-        cx, cy = rng.uniform(-40, W // 4 + 40), rng.uniform(0, H // 4)
+        # leaks bloom from the frame edges (like a real light leak), not over the centre subject
+        cx = rng.choice([rng.uniform(-80, 10), rng.uniform(W // 4 - 10, W // 4 + 80)])
+        cy = rng.uniform(0, H // 4)
         r = rng.uniform(80, 200)
         g = np.exp(-(((xx - cx) ** 2 + (yy - cy) ** 2) / (2 * r * r)))
         col = np.array([255, rng.uniform(90, 170), rng.uniform(20, 70)])
@@ -258,7 +263,7 @@ class Layer:
         self._type_cache: dict[int, Image.Image] = {}
         if self.kind == "text":
             self.img = render_text(spec["text"], spec.get("style", "poster"), spec.get("size"),
-                                   spec.get("max_w", 900), spec.get("color"))
+                                   spec.get("max_w", 900), spec.get("color"), spec.get("plate"))
         elif self.kind == "arrow":
             self.img = arrow_img(spec.get("length", 260), spec.get("angle", 35), spec.get("color", "#FFE45C"))
         elif self.kind == "circle":
@@ -349,7 +354,8 @@ class Layer:
             n = min(len(self.spec["text"]), int(local / cps) + 1)
             if n not in self._type_cache:
                 self._type_cache[n] = render_text(self.spec["text"][:n], self.spec.get("style", "label_tape"),
-                                                  self.spec.get("size"), self.spec.get("max_w", 900))
+                                                  self.spec.get("size"), self.spec.get("max_w", 900),
+                                                  self.spec.get("color"), self.spec.get("plate"))
             img = self._type_cache[n]
         x, y = self.anchor(self.img)
         scale, alpha, dx, dy, rot = 1.0, 1.0, 0, 0, 0.0

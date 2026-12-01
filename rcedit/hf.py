@@ -56,7 +56,10 @@ ANIMS = {
 def _markup(text: str, split: str) -> str:
     if split == "words":
         return " ".join(f'<span class="w">{html.escape(w)}</span>' for w in text.split())
-    return "".join(f'<span class="c">{html.escape(c) if c != " " else "&nbsp;"}</span>' for c in text)
+    # letters animate individually but each word stays unbreakable (no "COMIN / G" wraps)
+    words = [f'<span class="wd">' + "".join(f'<span class="c">{html.escape(c)}</span>' for c in w) + "</span>"
+             for w in text.split()]
+    return " ".join(words)
 
 
 def composition(spec: dict, assets: Path) -> str:
@@ -81,7 +84,7 @@ html,body{{margin:0;width:1080px;height:1920px;overflow:hidden;background:transp
 #t{{display:inline-block;font-family:'{fam}';font-size:{int(spec.get('size') or st['size'])}px;line-height:1.02;
 color:{spec.get('color') or st['fill']};letter-spacing:{st.get('tracking', 0)}px;{shadow}{stroke}{box}
 transform:rotate({st.get('tilt', 0) * -1}deg)}}
-#t .w,#t .c{{display:inline-block}}</style></head><body>
+#t .w,#t .c{{display:inline-block}} #t .wd{{display:inline-block;white-space:nowrap}}</style></head><body>
 <div id="root" data-composition-id="main" data-start="0" data-duration="{dur:.3f}" data-width="1080" data-height="1920">
 <div id="wrap" class="clip" data-start="0" data-duration="{dur:.3f}" data-track-index="0"><div id="t">{_markup(text, split)}</div></div>
 </div>

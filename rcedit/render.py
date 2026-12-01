@@ -476,8 +476,14 @@ def fix_text_contrast(overlays: list, base: Path) -> None:
         ratio = (max(bg, fl) + 0.05) / (min(bg, fl) + 0.05)
         if ratio < 3.0:
             dark, light = STYLES["poster_dark"]["fill"], STYLES["poster"]["fill"]
-            o["color"] = dark if bg > 0.35 else light
-            o["_contrast_fix"] = f"{ratio:.1f}:1 -> {o['color']}"
+            def cr(hexc):
+                l2 = _lum(np.array(hex_rgb(hexc))[None, None, :])
+                return (max(bg, l2) + 0.05) / (min(bg, l2) + 0.05)
+            best = max((dark, light), key=cr)
+            o["color"] = best
+            if cr(best) < 3.0:  # mixed background: add a soft plate in the opposite ink
+                o["plate"] = light if best == dark else dark
+            o["_contrast_fix"] = f"{ratio:.1f}:1 -> {best} ({cr(best):.1f}:1){' + plate' if o.get('plate') else ''}"
 
 
 def render_timeline(tl: dict, out: Path, work: Path, jobs: int = 4) -> Path:

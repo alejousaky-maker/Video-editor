@@ -211,6 +211,8 @@ class Picker:
                 pool = [c for c in pool if "flaw" not in c["_roles"]] or pool
             if role != "any" and pool and min(c["_used"] for c in pool) >= 2:
                 continue  # role exhausted, fall through
+            if role != "any" and pool and all(c is self.prev for c in pool):
+                continue  # only the clip we just showed: try the next role instead of repeating it
             if pool:
                 pool.sort(key=lambda c: (c["_used"], c is self.prev, -c.get("sharpness", 0)))
                 c = pool[0]
@@ -464,7 +466,7 @@ def build_timeline(clips: list[dict], preset: dict, brief: dict, work: Path) -> 
                     mv = "pan_up" if tall and fit == "fill" else "push_in"
                 amt = cam.get("amount", 0.07)
                 use_n = clip["_used"]
-                if use_n >= 2 and fit == "fill" and role not in ("flaw",):
+                if use_n >= 2 and fit == "fill" and role == "model" and not product_true:
                     # same photo again -> different 'camera angle': medium (torso) or detail (lower) crop
                     b0 = clip.get("subject_box", [0, 0, 1, 1])
                     hgt = b0[3] - b0[1]
@@ -512,7 +514,7 @@ def build_timeline(clips: list[dict], preset: dict, brief: dict, work: Path) -> 
                 li = pick_line(lines, clip, picker.clips)
                 if li is not None:
                     add_text(lines.pop(li), "line")
-            elif first_in_section and sec.get("label"):
+            elif first_in_section and sec.get("label") and role != "flaw":
                 lab = sec["label"]
                 if sec_model:
                     lab = lab.replace("{model}", sec_model.upper())
@@ -522,6 +524,7 @@ def build_timeline(clips: list[dict], preset: dict, brief: dict, work: Path) -> 
                 note = brief.get("flaw_note") or pf.get("flaw_note", "honest wear, shown up close")
                 overlays.append({"type": "text", "text": note, "style": pf.get("flaw_label_style", "label_tape"),
                                  "anim": "type", "cps": 0.03, "pos": "top", "start": t0 + 0.1, "dur": dur - 0.1, "z": 11,
+                                 "bind_shot": True,
                                  "size": 52, "max_w": 860})
             if role == "detail" and humor.get("doodles") and rng.random() < 0.6:
                 overlays.append({"type": "circle", "start": t0 + 0.2, "dur": dur - 0.2, "z": 9,
@@ -546,7 +549,8 @@ def build_timeline(clips: list[dict], preset: dict, brief: dict, work: Path) -> 
                 sfx.append({"name": "static-burst", "t": max(0, st_t - 0.06), "gain_db": -14})
             if look.get("leaks") and si % 2 == 1 and not sec.get("product_true") \
                     and not any(x.get("product_true") for x in shots if x["start"] >= st_t - 1e-3):
-                overlays.append({"type": "leak", "start": st_t, "dur": 1.2, "z": 5, "seed": si, "strength": 0.5})
+                overlays.append({"type": "leak", "start": st_t, "dur": 1.0, "z": 5, "seed": si,
+                                 "strength": look.get("leak_strength", 0.3)})
         if sec.get("sfx_start"):
             sfx.append({"name": sec["sfx_start"], "t": section_starts[-1], "gain_db": sec.get("sfx_gain_db", sfxp.get("gain_db", -9))})
         if sec.get("riser_before") and si > 0:
@@ -681,7 +685,7 @@ def place_texts(overlays: list, shots: list, clips: dict, total: float) -> None:
     occupied: list[tuple[float, float, str]] = []
     for o in texts:
         need = reading_time(o["text"], o.get("anim", "pop"), o.get("cps", 0.045))
-        if o["dur"] < need:
+        if o["dur"] < need and not o.get("bind_shot"):
             o["dur"] = round(min(need, total - o["start"]), 3)
         a, b = o["start"], o["start"] + o["dur"]
         spanned = [s for s in shots if s["start"] < b - 1e-3 and s["start"] + s["dur"] > a + 1e-3]
@@ -704,6 +708,9 @@ def place_texts(overlays: list, shots: list, clips: dict, total: float) -> None:
             for (oa, ob, op) in occupied:
                 if op == pos and oa < b and ob > a:
                     c += 10.0
+            from .overlay import SAFE
+            if hi * 1920 > SAFE["bottom"] + 50 or lo * 1920 < SAFE["top"] - 130:
+                c += 6.0  # would leave the 9:16 safe zone (platform UI covers it)
             return c
         want = o.get("pos", "center")
         if "xy" in o:

@@ -6,7 +6,7 @@ music: {moods: [premium, calm, minimal], energy: 0.25, prefer: [contemplation, l
 pacing: {min_shot: 1.6, hook_first_cut_max: 2.6, accelerate: false}
 sections:
   - {name: hook,    bars: 1, beats_per_shot: [4], pick: [hero, product], text: hook, product_true: true}
-  - {name: details, bars: 3, beats_per_shot: [4, 4, 8], pick: [detail, product, flaw], text: lines, product_true: true, stretch: true, allow_flaw: true}
+  - {name: details, bars: 3, beats_per_shot: [4, 4, 8], pick: [detail, product], text: lines, product_true: true, stretch: true, allow_flaw: true}
   - {name: whole,   bars: 1, beats_per_shot: [4], pick: [hero, product, model], product_true: true}
   - {name: cta,     bars: 1, beats_per_shot: [4], pick: [hero, outro], text: cta, product_true: true, allow_flaw: false, pick_mode: best}
 look: {grade: premium, grade_strength: 0.5, grain: 0.12, vhs: false, vignette: false, letterbox: false, leaks: false}
