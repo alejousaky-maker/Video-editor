@@ -104,7 +104,7 @@ def render_video_shot(sh: dict, out: Path) -> Path:
     if sh.get("freeze_at") is not None:  # freeze frame for comedic beat
         fz = float(sh["freeze_at"])
         fg = fg.replace("[v]", "[vf]") + f";[vf]trim=end={fz + 1/FPS:.3f},tpad=stop_mode=clone:stop_duration={sh['dur']:.3f}[v]"
-    fg += f";[v]tpad=stop_mode=clone:stop_duration=3,format=yuv420p[vo]"
+    fg += f";[v]tpad=stop_mode=clone:stop_duration=3,scale=out_color_matrix=bt709:out_range=tv,format=yuv420p[vo]"
     args = ["-ss", f"{sh.get('in', 0):.3f}", "-t", f"{src_len:.3f}", "-i", src,
             "-filter_complex", fg, "-map", "[vo]", "-frames:v", str(n), "-an", *ENC, str(out)]
     ffmpeg(args)
@@ -278,7 +278,7 @@ def render_still_shot(sh: dict, out: Path) -> Path:
     g = grade_chain(sh.get("grade", "true"), sh.get("grade_strength", 1.0), sh.get("grade_extra"))
     n = max(1, round(sh["dur"] * FPS))
     cmd = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24",
-           "-s", f"{W}x{H}", "-r", str(FPS), "-i", "-", "-filter_complex", f"[0:v]{g},format=yuv420p[v]",
+           "-s", f"{W}x{H}", "-r", str(FPS), "-i", "-", "-filter_complex", f"[0:v]{g},scale=out_color_matrix=bt709:out_range=tv,format=yuv420p[v]",
            "-map", "[v]", "-frames:v", str(n), *ENC, str(out)]
     p = subprocess.Popen(cmd, stdin=subprocess.PIPE, stderr=subprocess.PIPE)
     try:
@@ -296,7 +296,7 @@ def render_still_shot(sh: dict, out: Path) -> Path:
 def render_color_shot(sh: dict, out: Path) -> Path:
     c = sh.get("color", "#141210")
     n = max(1, round(sh["dur"] * FPS))
-    ffmpeg(["-f", "lavfi", "-i", f"color=c={c}:s={W}x{H}:r={FPS}", "-vf", "noise=alls=6:allf=t,format=yuv420p",
+    ffmpeg(["-f", "lavfi", "-i", f"color=c={c}:s={W}x{H}:r={FPS}", "-vf", "noise=alls=6:allf=t,scale=out_color_matrix=bt709:out_range=tv,format=yuv420p",
             "-frames:v", str(n), *ENC, str(out)])
     return out
 
@@ -529,7 +529,7 @@ def render_timeline(tl: dict, out: Path, work: Path, jobs: int = 4) -> Path:
         hf_chain += (f";[{idx}:v]format=yuva420p,setpts=PTS+{a:.3f}/TB[h{k}];"
                      f"{cur}[h{k}]overlay=eof_action=pass:enable='between(t,{a:.3f},{b:.3f})'[ov{k + 1}]")
         cur = f"[ov{k + 1}]"
-    fc = f"[0:v][1:v]overlay=format=auto:shortest=0[ov0]{hf_chain};{cur}{tex},format=yuv420p[v]"
+    fc = f"[0:v][1:v]overlay=format=auto:shortest=0[ov0]{hf_chain};{cur}{tex},scale=out_color_matrix=bt709:out_range=tv,format=yuv420p[v]"
     cmd = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-i", str(base),
            "-f", "rawvideo", "-pix_fmt", "rgba", "-s", f"{W}x{H}", "-r", str(FPS), "-i", "-",
            "-i", str(mix), *extra_in, "-filter_complex", fc, "-map", "[v]", "-map", "2:a",

@@ -225,6 +225,28 @@ class Picker:
         return c
 
 
+def _toks(x: str) -> set:
+    import re
+    stop = {"the", "and", "with", "vintage", "our", "this", "that", "cut", "right", "jpg", "png", "mp4", "mov"}
+    return {t for t in re.findall(r"[a-z]+", x.lower()) if len(t) > 2} - stop
+
+
+def pick_line(lines: list, clip: dict, clips: list) -> int | None:
+    """Choose a line that fits the shot: a line naming a garment only goes on that garment's footage."""
+    names = {c["path"]: _toks(Path(c["path"]).stem) for c in clips}
+    all_garment = set().union(*names.values()) - {"model", "hero", "product", "detail", "flatlay", "bts", "thrift",
+                                                    "funny", "hook", "flaw", "look"}
+    mine = names.get(clip["path"], set())
+    generic = None
+    for i, l in enumerate(lines):
+        lt = _toks(l) & all_garment
+        if lt and lt & mine:
+            return i
+        if not lt and generic is None:
+            generic = i
+    return generic
+
+
 def match_product(clips: list[dict], product: str | None) -> dict | None:
     """Find the footage file that shows the brief's product, by filename words (e.g. 'ringer-tee')."""
     import re
@@ -485,8 +507,11 @@ def build_timeline(clips: list[dict], preset: dict, brief: dict, work: Path) -> 
                 brief["_product_shown"] = True
                 label = brief["product"] + (f" — {brief['price']}" if brief.get("price") else "")
                 add_text(label, "line")
-            elif sec.get("text") in ("line", "lines") and lines and (first_in_section or sec.get("text") == "lines"):
-                add_text(lines.pop(0), "line")
+            elif sec.get("text") in ("line", "lines") and lines and role != "flaw" \
+                    and (first_in_section or sec.get("text") == "lines"):
+                li = pick_line(lines, clip, picker.clips)
+                if li is not None:
+                    add_text(lines.pop(li), "line")
             elif first_in_section and sec.get("label"):
                 lab = sec["label"]
                 if sec_model:
@@ -660,7 +685,11 @@ def place_texts(overlays: list, shots: list, clips: dict, total: float) -> None:
             o["dur"] = round(min(need, total - o["start"]), 3)
         a, b = o["start"], o["start"] + o["dur"]
         spanned = [s for s in shots if s["start"] < b - 1e-3 and s["start"] + s["dur"] > a + 1e-3]
-        est_h = 120 + 110 * min(3, max(1, len(str(o["text"])) // 18 + 1))
+        try:
+            from .overlay import render_text
+            est_h = render_text(str(o["text"]), o.get("style", "poster"), o.get("size"), o.get("max_w", 900)).height + 40
+        except Exception:
+            est_h = 120 + 110 * min(3, max(1, len(str(o["text"])) // 18 + 1))
         def cost(pos):
             lo, hi = _band(pos, est_h)
             c = 0.0

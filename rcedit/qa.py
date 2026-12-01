@@ -107,11 +107,13 @@ def run_qa(video: Path, tl: dict, outdir: Path) -> dict:
         fix="extend the text layer's dur or shorten the copy")
     # ---------- product colour fidelity
     fid = []
+    clean = video.parent / ".work" / "base.mp4"  # graded picture, before text/graphics
+    fid_src = str(clean) if clean.exists() and abs(probe(str(clean))["duration"] - info["duration"]) < 0.2 else v
     for s, st in zip(shots, starts):
         if not s.get("product_true"):
             continue
         try:
-            fid.append(color_fidelity(s, v, st))
+            fid.append(color_fidelity(s, fid_src, st))
         except Exception as e:  # pragma: no cover
             log(f"fidelity check skipped for {s['id']}: {e}")
     worst = max((f["delta_e"] for f in fid), default=0.0)
@@ -148,33 +150,41 @@ def run_qa(video: Path, tl: dict, outdir: Path) -> dict:
 def color_fidelity(s: dict, video: str, start: float) -> dict:
     """Compare garment colours: source subject palette vs. the rendered frame at the shot's midpoint."""
     mid = start + s["dur"] / 2
-    out_fr = read_frames(video, 1, 216, 384, mid, 0.5)
+    out_fr = read_frames(video, 1, 540, 960, mid, 0.5)
     if not len(out_fr):
         return {"id": s["id"], "delta_e": 0.0}
     rendered = out_fr[0]
     if s["kind"] == "image":
         im = Image.open(s["src"]).convert("RGB")
-        im.thumbnail((240, 240))
+        im.thumbnail((480, 480))
         src = np.array(im)
     else:
         sp = s.get("in", 0) + (s["dur"] / 2) * s.get("speed", 1)
         info = probe(s["src"])
-        sw = 160
+        sw = 320
         shh = max(2, int(sw * info["height"] / info["width"]) // 2 * 2)
         f = read_frames(s["src"], 1, sw, shh, sp, 0.5)
         if not len(f):
             return {"id": s["id"], "delta_e": 0.0}
         src = f[0]
     box, mask = AN.subject_box(src)
-    src_pal = AN.kmeans_colors(src[mask] if mask.any() else src, k=4)
+    # flat interior pixels only: anti-aliased edges are blends, not garment colours
+    g = AN.to_gray(src)
+    grad = np.zeros_like(g)
+    grad[1:-1, 1:-1] = np.abs(g[2:, 1:-1] - g[:-2, 1:-1]) + np.abs(g[1:-1, 2:] - g[1:-1, :-2])
+    flat = mask & (grad < 12)
+    sel = src[flat] if flat.sum() > 200 else (src[mask] if mask.any() else src.reshape(-1, 3))
+    src_pal = AN.kmeans_colors(sel, k=4)
     out_pal = AN.kmeans_colors(rendered.reshape(-1, 3), k=8)
-    out_lab = np.array([c["lab"] for c in out_pal])
+    px = srgb_to_lab(rendered.reshape(-1, 3)[::3])
     des = []
     for c in src_pal:
         if c["share"] < 0.12:
             continue
-        d = np.linalg.norm(out_lab - np.array(c["lab"]), axis=1).min()
-        des.append(d * 0.75)  # CIE76 -> roughly ΔE2000 scale for these magnitudes
+        # distance from this garment colour to the closest 0.5 % of rendered pixels:
+        # small detail colours still count, while a global grade shift moves every pixel away
+        d = np.linalg.norm(px - np.array(c["lab"]), axis=1)
+        des.append(float(np.percentile(d, 0.5)) * 0.75)  # CIE76 -> roughly ΔE2000 scale
     return {"id": s["id"], "delta_e": round(float(max(des) if des else 0.0), 2),
             "source_colors": [c["hex"] for c in src_pal], "rendered_colors": [c["hex"] for c in out_pal[:5]]}
 

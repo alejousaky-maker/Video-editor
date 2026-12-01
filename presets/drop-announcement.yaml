@@ -5,7 +5,7 @@ duration: 16
 music: {moods: [drop, hype, energetic], energy: 0.9, prefer: [rc-breakbeat-104, energetic-22s, rc-house-122], offset: energetic, gain_db: -3}
 pacing: {min_shot: 0.42, hook_first_cut_max: 1.2, accelerate: true}
 sections:
-  - {name: hook,    bars: 1, beats_per_shot: [2, 2], pick: [detail, hook, model], text: hook, sfx_start: static-burst, countdown: true}
+  - {name: hook,    bars: 1, beats_per_shot: [2, 2], pick: [hook, model, bts], text: hook, sfx_start: static-burst, countdown: true}
   - {name: reveal,  bars: 1, beats_per_shot: [4], pick: [hero, product], text: line, product_true: true, sfx_start: bass-drop, sfx_gain_db: -6, transition: flash}
   - {name: montage, bars: 2, beats_per_shot: [1, 1, 2, 1, 1, 2], pick: [model, product, detail], text: lines, stretch: true, transition: glitch}
   - {name: cta,     bars: 1, beats_per_shot: [4], pick: [hero, outro], text: cta, allow_flaw: false, transition: flash, pick_mode: best}
