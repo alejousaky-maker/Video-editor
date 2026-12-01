@@ -1,0 +1,9 @@
+# Lasting editing notes -> applied to every edit (idea from riecodes/free247editor "my-rules").
+# When you give feedback like "always keep premium cuts slower" or "less grain on everything",
+# Claude records it here (machine-readable) and in brand/editor_notes.md (human-readable).
+# Keys mirror presets/*.yaml. `all` applies to every skill; `skills.<id>` to one skill.
+all: {}
+#  look: {grain: 0.3}
+skills: {}
+#  premium-showcase:
+#    pacing: {min_shot: 2.0}

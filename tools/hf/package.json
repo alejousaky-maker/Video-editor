@@ -1,0 +1,10 @@
+{
+  "name": "rc-hyperframes-tools",
+  "private": true,
+  "description": "Pinned, audited HyperFrames CLI for Republic Clothes animated titles (optional). Telemetry disabled via env.",
+  "license": "UNLICENSED",
+  "dependencies": {
+    "hyperframes": "0.10.6",
+    "gsap": "3.15.1"
+  }
+}

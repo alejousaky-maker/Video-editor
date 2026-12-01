@@ -1,0 +1,24 @@
+# projects/<name>/brief.yaml — everything optional except `idea`. Claude writes this for you.
+skill: 90s-commercial        # 90s-commercial | funny-viral | premium-showcase | drop-announcement | bts-thrift-story | ai-lookbook
+idea: "Our 1996 ringer tee, shot like a lost 90s TV spot."
+title: ringer tee spot       # output file name
+duration: 18                 # seconds (snapped to whole bars of the music)
+product: "'96 Athletic Ringer Tee"   # matched to footage file names (e.g. hero_ringer-tee.jpg) for the product label
+price: "$38"
+flaw_note: "small mark near left cuff — shown, priced in"   # required if any flaw_ file exists
+drop_date: null              # e.g. "Friday 7PM" (drop-announcement)
+texts:
+  hook: "Remember when ads were cool?"    # ≤ 6 words, readable in 1 s
+  lines: ["Ringer tee, '96 cut", "Faded the honest way"]
+  cta: "Shop the rack"
+  freeze: null               # funny-viral freeze-frame caption
+osd_stamp: "JUN 14 1996"     # 90s date stamp
+thumbnail_text: null         # defaults to the hook
+hashtags: ["#ringertee"]
+caption: null                # write the full social caption yourself, or leave null for the template
+music: null                  # path to your own/CC0 track; default picks from presets/music_library.yaml
+reference: null              # defaults to projects/<name>/reference.* if present
+style_profile: null          # reuse a saved reference profile from styles/<name>.json
+reference_strength: 0.7      # 0..1 how strongly the reference bends the skill preset
+captions: false              # local speech captions via faster-whisper (if installed)
+use_hyperframes: true        # animated titles via HyperFrames when installed (else Pillow)

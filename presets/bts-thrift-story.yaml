@@ -1,0 +1,27 @@
+id: bts-thrift-story
+name: Behind-the-scenes & thrifting story
+description: Story first. Natural sound kept and music ducked under it, typewriter chapter labels, camcorder REC, honest condition notes.
+duration: 24
+music: {moods: [bts, thrift, story, nostalgic], energy: 0.4, prefer: [lofi-tea, lofi-lobby, cozy-acoustic], offset: calm, gain_db: -9}
+pacing: {min_shot: 0.9, hook_first_cut_max: 2.0, accelerate: false}
+sections:
+  - {name: hook,    bars: 1, beats_per_shot: [2, 2], pick: [thrift, bts, hook], text: hook, keep_audio: true, sfx_start: vhs-rewind, sfx_gain_db: -14}
+  - {name: hunt,    bars: 2, beats_per_shot: [4, 2, 2], pick: [thrift, bts], text: line, keep_audio: true, stretch: true}
+  - {name: find,    bars: 1, beats_per_shot: [4], pick: [hero, product, detail], text: line, product_true: true, sfx_start: camera-shutter}
+  - {name: process, bars: 2, beats_per_shot: [4, 4], pick: [detail, flaw, bts, product], stretch: true, allow_flaw: true}
+  - {name: cta,     bars: 1, beats_per_shot: [4], pick: [hero, model, outro], text: cta, allow_flaw: false, pick_mode: best}
+look: {grade: camcorder, grade_strength: 0.55, grain: 0.3, vhs: true, vhs_amount: 0.4, vignette: true, scanlines: 0, osd: {label: "REC", stamp: null, dur: 3.5}}
+camera: {still_moves: [drift, push_in, auto], amount: 0.06, handheld: 0.9}
+transitions: {section: null}
+typography:
+  hook: {style: label_tape, anim: type, pos: top}
+  line: {style: label_tape, anim: type}
+  cta:  {style: sticker, anim: pop, pos: center}
+sfx: {text_hit: null, gain_db: -12, density: low}
+humor: {doodles: true}
+product: {flaw_hold: 2.2, flaw_label_style: label_tape, contain_style: contain_blur, keep_bts_audio: true}
+captions: true
+copy:
+  hook: ["6am. One rack. One lucky pull."]
+  lines: ["found it.", "washed, fixed, photographed"]
+  cta: "Now on the site"

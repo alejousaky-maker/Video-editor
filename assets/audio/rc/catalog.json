@@ -1,0 +1,166 @@
+{
+  "license": "CC0 1.0 — generated procedurally by rcedit/synth.py for Republic Clothes",
+  "sfx": {
+    "record-scratch": {
+      "file": "audio/rc/sfx/record-scratch.wav",
+      "use": "comedic freeze / 'yep that's me' moment"
+    },
+    "tape-stop": {
+      "file": "audio/rc/sfx/tape-stop.wav",
+      "use": "end of a bit, music cut for punchline"
+    },
+    "vhs-rewind": {
+      "file": "audio/rc/sfx/vhs-rewind.wav",
+      "use": "rewind gag, flashback to the thrift find"
+    },
+    "camera-shutter": {
+      "file": "audio/rc/sfx/camera-shutter.wav",
+      "use": "still / lookbook frame lands"
+    },
+    "flash-pop": {
+      "file": "audio/rc/sfx/flash-pop.wav",
+      "use": "flash-cut transition on a pose"
+    },
+    "cassette-clunk": {
+      "file": "audio/rc/sfx/cassette-clunk.wav",
+      "use": "intro: 'press play', title card in"
+    },
+    "boom-808": {
+      "file": "audio/rc/sfx/boom-808.wav",
+      "use": "hero product reveal on downbeat"
+    },
+    "meme-boing": {
+      "file": "audio/rc/sfx/meme-boing.wav",
+      "use": "silly zoom / bounce on a funny detail"
+    },
+    "bass-drop": {
+      "file": "audio/rc/sfx/bass-drop.wav",
+      "use": "drop announcement reveal"
+    },
+    "static-burst": {
+      "file": "audio/rc/sfx/static-burst.wav",
+      "use": "VHS glitch transition"
+    },
+    "lens-whoosh": {
+      "file": "audio/rc/sfx/lens-whoosh.wav",
+      "use": "fast push-in / text slide"
+    },
+    "type-hit": {
+      "file": "audio/rc/sfx/type-hit.wav",
+      "use": "each word of kinetic type"
+    },
+    "sitcom-chuckle": {
+      "file": "audio/rc/sfx/sitcom-chuckle.wav",
+      "use": "light comedic button (use sparingly)"
+    }
+  },
+  "beds": {
+    "vinyl-crackle": {
+      "file": "audio/rc/beds/vinyl-crackle.wav"
+    },
+    "tape-hiss": {
+      "file": "audio/rc/beds/tape-hiss.wav"
+    }
+  },
+  "music": {
+    "rc-boombap-90": {
+      "file": "audio/rc/music/rc-boombap-90.wav",
+      "bpm": 90,
+      "downbeats": [
+        0.0,
+        2.6667,
+        5.3333,
+        8.0,
+        10.6667,
+        13.3333,
+        16.0,
+        18.6667,
+        21.3333,
+        24.0,
+        26.6667,
+        29.3333,
+        32.0,
+        34.6667,
+        37.3333,
+        40.0,
+        42.6667,
+        45.3333,
+        48.0,
+        50.6667,
+        53.3333,
+        56.0,
+        58.6667,
+        61.3333
+      ],
+      "duration": 65.5,
+      "generated": true,
+      "style": "boombap"
+    },
+    "rc-breakbeat-104": {
+      "file": "audio/rc/music/rc-breakbeat-104.wav",
+      "bpm": 104,
+      "downbeats": [
+        0.0,
+        2.3077,
+        4.6154,
+        6.9231,
+        9.2308,
+        11.5385,
+        13.8462,
+        16.1538,
+        18.4615,
+        20.7692,
+        23.0769,
+        25.3846,
+        27.6923,
+        30.0,
+        32.3077,
+        34.6154,
+        36.9231,
+        39.2308,
+        41.5385,
+        43.8462,
+        46.1538,
+        48.4615,
+        50.7692,
+        53.0769
+      ],
+      "duration": 56.885,
+      "generated": true,
+      "style": "breakbeat"
+    },
+    "rc-house-122": {
+      "file": "audio/rc/music/rc-house-122.wav",
+      "bpm": 122,
+      "downbeats": [
+        0.0,
+        1.9672,
+        3.9344,
+        5.9016,
+        7.8689,
+        9.8361,
+        11.8033,
+        13.7705,
+        15.7377,
+        17.7049,
+        19.6721,
+        21.6393,
+        23.6066,
+        25.5738,
+        27.541,
+        29.5082,
+        31.4754,
+        33.4426,
+        35.4098,
+        37.377,
+        39.3443,
+        41.3115,
+        43.2787,
+        45.2459
+      ],
+      "duration": 48.713,
+      "generated": true,
+      "style": "house"
+    }
+  }
+}

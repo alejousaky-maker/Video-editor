@@ -1,0 +1,25 @@
+id: drop-announcement
+name: New collection & drop announcement
+description: Teaser -> 3-2-1 countdown -> bass drop reveal -> rapid product montage -> date/time stamp.
+duration: 16
+music: {moods: [drop, hype, energetic], energy: 0.9, prefer: [rc-breakbeat-104, energetic-22s, rc-house-122], offset: energetic, gain_db: -3}
+pacing: {min_shot: 0.42, hook_first_cut_max: 1.2, accelerate: true}
+sections:
+  - {name: hook,    bars: 1, beats_per_shot: [2, 2], pick: [detail, hook, model], text: hook, sfx_start: static-burst, countdown: true}
+  - {name: reveal,  bars: 1, beats_per_shot: [4], pick: [hero, product], text: line, product_true: true, sfx_start: bass-drop, sfx_gain_db: -6, transition: flash}
+  - {name: montage, bars: 2, beats_per_shot: [1, 1, 2, 1, 1, 2], pick: [model, product, detail], text: lines, stretch: true, transition: glitch}
+  - {name: cta,     bars: 1, beats_per_shot: [4], pick: [hero, outro], text: cta, allow_flaw: false, transition: flash, pick_mode: best}
+look: {grade: camcorder, grade_strength: 0.7, grain: 0.3, vhs: true, vhs_amount: 0.6, vignette: true, scanlines: 20, leaks: false}
+camera: {still_moves: [push_in, snap_zoom, pan_up, drift], amount: 0.1, handheld: 0.6, punch_in_every: 2, punch: 1.15}
+transitions: {section: flash}
+typography:
+  hook: {style: poster, anim: slam, pos: top, engine: hyperframes, hf_anim: rise_letters}
+  line: {style: sticker_red, anim: slam}
+  cta:  {style: stamp, anim: slam, pos: center}
+sfx: {text_hit: type-hit, section: flash-pop, gain_db: -9, text_gain_db: -13, density: high}
+humor: {}
+product: {flaw_hold: 1.6, flaw_label_style: label_tape, contain_style: contain_blur}
+copy:
+  hook: ["Something's coming"]
+  lines: ["Vol. 3", "1 of 1 pieces"]
+  cta: "Friday 7PM"

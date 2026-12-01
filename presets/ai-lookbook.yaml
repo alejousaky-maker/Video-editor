@@ -1,0 +1,28 @@
+id: ai-lookbook
+name: AI model fashion lookbook
+description: One section per model/look, consistent identities, shutter-click on each look, editorial serif + house groove.
+duration: 20
+group_by_model: true
+music: {moods: [lookbook, fashion, runway], energy: 0.8, prefer: [rc-house-122, funky-house], offset: energetic, gain_db: -4}
+pacing: {min_shot: 0.9, hook_first_cut_max: 2.0, accelerate: false}
+sections:
+  - {name: hook,  bars: 1, beats_per_shot: [2, 2], pick: [model, hero], text: hook, sfx_start: camera-shutter}
+  - {name: look1, bars: 1, beats_per_shot: [2, 2], pick: [model], per_model: true, label: "LOOK {n} — {model}", sfx_start: camera-shutter, transition: flash}
+  - {name: look2, bars: 1, beats_per_shot: [2, 2], pick: [model], per_model: true, label: "LOOK {n} — {model}", sfx_start: camera-shutter, transition: flash, stretch: true}
+  - {name: look3, bars: 1, beats_per_shot: [2, 2], pick: [model, product], per_model: true, label: "LOOK {n} — {model}", sfx_start: camera-shutter, transition: flash}
+  - {name: cta,   bars: 1, beats_per_shot: [4], pick: [hero, product, model], text: cta, allow_flaw: false, pick_mode: best}
+look: {grade: kodak, grade_strength: 0.55, grain: 0.22, vhs: false, vignette: true, leaks: true}
+camera: {still_moves: [auto, pull_out, drift, push_in], amount: 0.07, handheld: 0.35}
+transitions: {section: flash}
+typography:
+  hook: {style: serif, anim: drift, pos: top}
+  label: {style: serif_small, anim: fade, pos: bottom}
+  line: {style: serif_small, anim: fade}
+  cta:  {style: sticker, anim: pop, pos: center}
+sfx: {text_hit: null, section: camera-shutter, gain_db: -10, density: medium}
+humor: {}
+product: {flaw_hold: 1.8, flaw_label_style: label_tape, contain_style: contain_blur}
+copy:
+  hook: ["Vol. 3 Lookbook"]
+  lines: []
+  cta: "Shop the looks"

@@ -1,0 +1,35 @@
+id: 90s-commercial
+name: 90s fashion commercial
+description: Lost-TV-spot energy. Boom-bap on the beat, camcorder/VHS texture, poster type slammed on downbeats.
+duration: 18
+music: {moods: [90s, hiphop, nostalgic, streetwear], energy: 0.7, prefer: [rc-boombap-90, rc-breakbeat-104], offset: energetic, gain_db: -3}
+pacing: {min_shot: 0.55, hook_first_cut_max: 1.4, accelerate: true}
+sections:
+  - {name: hook,  bars: 1, beats_per_shot: [2, 2], pick: [hook, model, hero], text: hook, sfx_start: cassette-clunk}
+  - {name: build, bars: 2, beats_per_shot: [2, 1, 1, 2, 2], pick: [model, product, detail, bts], text: lines, stretch: true, allow_flaw: true}
+  - {name: hero,  bars: 1, beats_per_shot: [4], pick: [hero, product], text: line, product_true: true, sfx_start: boom-808}
+  - {name: cta,   bars: 1, beats_per_shot: [4], pick: [hero, product, outro], text: cta, allow_flaw: false, pick_mode: best}
+look:
+  grade: warm90s
+  grade_strength: 0.9
+  grain: 0.45
+  vhs: true
+  vhs_amount: 0.7
+  vignette: true
+  scanlines: 26
+  leaks: true
+  osd: {label: "PLAY ▶", stamp: "JUN 14 1996", dur: 2.6}
+camera: {still_moves: [auto, push_in, drift, pull_out], amount: 0.09, handheld: 0.7, punch_in_every: 2, punch: 1.14}
+transitions: {section: flash}
+typography:
+  hook: {style: poster, anim: slam, pos: center, engine: hyperframes, hf_anim: slam_words}
+  line: {style: sticker, anim: pop}
+  cta:  {style: stamp, anim: slam, pos: center}
+  label: {style: vhs_osd, anim: flicker}
+sfx: {text_hit: type-hit, section: flash-pop, gain_db: -10, text_gain_db: -14, density: medium}
+humor: {freeze_frame: false}
+product: {flaw_hold: 1.8, flaw_label_style: label_tape, contain_style: contain_blur}
+copy:
+  hook: ["Remember when ads were cool?", "Back in '96 this was a flex", "Rewind the tape"]
+  lines: ["Real vintage", "One of one"]
+  cta: "Shop the rack"

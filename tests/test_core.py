@@ -1,0 +1,100 @@
+"""Fast unit tests (no full renders). Run: python3 -m pytest -q tests"""
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+import numpy as np
+import pytest
+from PIL import Image
+
+from rcedit import analyze as AN
+from rcedit import audio as A
+from rcedit import deliver as DL
+from rcedit import plan as PL
+from rcedit.overlay import SAFE, OverlayTrack, render_text
+
+
+def click_track(bpm=96, dur=20, sr=A.SR_A):
+    y = np.zeros(int(dur * sr), np.float32)
+    beat = 60 / bpm
+    for i in range(int(dur / beat)):
+        s = int(i * beat * sr)
+        n = np.random.default_rng(i).normal(0, 1, 600) * np.exp(-np.arange(600) / 120)
+        y[s:s + 600] += n.astype(np.float32) * (1.0 if i % 4 == 0 else 0.6)
+    return y
+
+
+def test_tempo_and_beats():
+    y = click_track(96)
+    env = A.onset_envelope(y)
+    bpm = A.estimate_tempo(env)
+    assert abs(bpm - 96) < 2.5
+    beats = A.track_beats(env, bpm)
+    ib = np.diff(beats)
+    assert abs(np.median(ib) - 60 / 96) < 0.03
+
+
+def test_subject_box_flatlay():
+    im = np.full((200, 160, 3), 220, np.uint8)
+    im[50:150, 40:120] = (40, 60, 120)
+    box, mask = AN.subject_box(im)
+    assert box[0] == pytest.approx(0.25, abs=0.05) and box[2] == pytest.approx(0.75, abs=0.05)
+    assert box[1] == pytest.approx(0.25, abs=0.05) and box[3] == pytest.approx(0.75, abs=0.05)
+
+
+def test_chroma_offset_detects_vhs_fringe():
+    rng = np.random.default_rng(0)
+    base = (rng.random((128, 128)) > 0.5).astype(np.float32) * 255
+    rgb = np.stack([np.roll(base, -2, 1), base, np.roll(base, 2, 1)], -1)
+    assert AN.chroma_offset(rgb) == 4.0
+
+
+def test_text_render_and_safe_zone():
+    im = render_text("Remember when ads were cool?", "poster")
+    assert im.width <= 1000 and im.height > 100
+    tr = OverlayTrack([{"type": "text", "text": "Shop the rack", "style": "stamp", "start": 0, "dur": 1, "pos": "lower"}])
+    box = tr.text_boxes()[0]["box"]
+    assert box[1] >= SAFE["top"] - 140 and box[3] <= SAFE["bottom"] + 60
+    frames = list(tr.frames(3))
+    assert len(frames[0]) == 1080 * 1920 * 4
+
+
+def _clip(path, tags, kind="image", w=1600, h=2000, box=(0.2, 0.2, 0.8, 0.8)):
+    return {"path": path, "kind": kind, "tags": tags, "width": w, "height": h, "subject_box": list(box),
+            "sharpness": 50.0, "duration": 6.0, "has_audio": False}
+
+
+def test_planner_beats_flaw_and_product(tmp_path):
+    clips = [_clip("/x/hero_ringer-tee.jpg", ["hero", "product"]), _clip("/x/flaw_cuff.jpg", ["flaw"]),
+             _clip("/x/model-maya_a.jpg", ["model:maya"], box=(0.3, 0.1, 0.7, 0.9)),
+             _clip("/x/model-leo_a.jpg", ["model:leo"], box=(0.3, 0.1, 0.7, 0.9)),
+             _clip("/x/product_jacket.jpg", ["product"], w=2400, h=1600, box=(0.05, 0.1, 0.95, 0.9))]
+    preset = PL.load_preset("90s-commercial")
+    preset["music"] = {"track": "rc-boombap-90"}
+    brief = {"idea": "t", "product": "Ringer Tee", "texts": {"hook": "Hi", "lines": ["a"], "cta": "Shop"}}
+    tl = PL.build_timeline(clips, preset, brief, tmp_path)
+    beats = np.array(tl["music_meta"]["beats_used"])
+    starts = np.cumsum([0] + [s["dur"] for s in tl["shots"]])[1:-1]
+    assert all(np.min(np.abs(beats - c)) <= 1.5 / 30 for c in starts)          # cuts on beats
+    assert any(s["role"] == "flaw" for s in tl["shots"])                         # flaw shown
+    flaw = next(s for s in tl["shots"] if s["role"] == "flaw")
+    assert flaw["product_true"] and flaw["dur"] >= 1.8
+    wide = [s for s in tl["shots"] if s["src"].endswith("product_jacket.jpg")]
+    assert all(s["fit"] != "fill" for s in wide)                                 # wide garment never cropped
+    label = [o for o in tl["overlays"] if o.get("text", "").startswith("Ringer Tee")]
+    assert label, "product label placed"
+    mid = label[0]["start"] + 0.1
+    lab_shot = next(s for s in tl["shots"] if s["start"] <= mid < s["start"] + s["dur"])
+    assert "ringer-tee" in lab_shot["src"]                                       # on the right garment
+    assert tl["shots"][0]["dur"] <= 1.5                                          # hook cut
+
+
+def test_caption_and_fcpxml(tmp_path):
+    tl = {"preset": "90s-commercial", "preset_name": "x", "duration": 2.0,
+          "brief": {"idea": "Our tee.", "texts": {"hook": "Remember when ads were cool?", "cta": "Shop the rack"}},
+          "shots": [{"id": "s00", "src": str(tmp_path / "a.jpg"), "kind": "image", "dur": 2.0, "start": 0}],
+          "overlays": [], "audio": {"music": {}}}
+    Image.new("RGB", (10, 10)).save(tmp_path / "a.jpg")
+    cap = DL.write_caption(tl, {"handle": "@rc"})
+    assert "cool?." not in cap and "Shop the rack." in cap and "#republicclothes" in cap
+    p = DL.export_fcpxml(tl, tmp_path / "e.fcpxml")
+    ET.parse(p)

@@ -1,0 +1,28 @@
+# Republic Clothes — brand identity used by every edit.
+name: Republic Clothes
+handle: "@republicclothes"   # change to the real handle
+default_cta: "Shop the rack — link in bio"
+voice:
+  is: [authentic, youthful, nostalgic, creative, fashionable, occasionally funny]
+  is_not: [cheap dropshipping, generic AI ad, hard-sell, fake urgency, stock-photo glossy]
+  references: [1990s/early-2000s streetwear campaigns, skate & hip-hop video culture, zines, thrift-store finds]
+palette:            # swap to the official brand colours — every text style follows these
+  cream:   "#F3E7CF"
+  red:     "#B8341B"
+  ink:     "#141210"
+  mustard: "#F2D24B"
+  blue:    "#2B4C7E"
+type:
+  display: Anton            # poster headlines
+  sticker: Archivo Black    # labels / stickers
+  osd: VT323                # VHS on-screen display
+  hand: Permanent Marker    # funny annotations
+  story: Special Elite      # thrift / BTS typewriter labels
+  premium: DM Serif Display # premium showcase
+rules:
+  - Show every garment exactly as it is: colours, logos, prints, fades and wear.
+  - Every defect file (flaw_*/defect_*) is shown on screen with an honest label. Never hide or retouch it.
+  - Product shots are graded true-colour; looks/texture never alter the garment's hue.
+  - No text over the product on product shots. No fake scarcity ("only 2 left") unless true.
+  - Each AI model keeps one identity (same name tag model-<name>) across a whole edit and across campaigns.
+  - Logo (brand/logo.png) only at the end card — the clothes are the hero.

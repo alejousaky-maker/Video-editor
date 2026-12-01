@@ -1,0 +1,7 @@
+# Core (all free, local, permissive licenses) — see third_party/AUDIT.md
+numpy>=1.26        # BSD-3
+pillow>=10.0       # MIT-CMU (HPND)
+PyYAML>=6.0        # MIT
+# System: ffmpeg/ffprobe >= 6 (LGPL/GPL build from your OS package manager)
+# Optional (install only if you want speech transcription for BTS/thrift stories):
+# faster-whisper>=1.0   # MIT, runs locally on CPU

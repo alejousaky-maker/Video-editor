@@ -1,0 +1,25 @@
+id: funny-viral
+name: Funny viral clothing content
+description: Relatable joke format — setup / freeze-frame / punchline. Record scratch, meme captions, snap zooms, marker doodles.
+duration: 14
+music: {moods: [funny, fun, quirky], energy: 0.8, prefer: [jazz-funk, happy-clap], offset: energetic, gain_db: -5}
+pacing: {min_shot: 0.5, hook_first_cut_max: 2.2, accelerate: false}
+sections:
+  - {name: hook,     bars: 1, beats_per_shot: [4], pick: [funny, hook, bts], text: hook, prefer: action}
+  - {name: turn,     bars: 1, beats_per_shot: [2, 2], pick: [hero, product, model], text: line, sfx_start: meme-boing, transition: flash}
+  - {name: payoff,   bars: 2, beats_per_shot: [2, 1, 1, 2, 2], pick: [model, detail, product], text: line, stretch: true}
+  - {name: cta,      bars: 1, beats_per_shot: [4], pick: [hero, model], text: cta, allow_flaw: false, pick_mode: best}
+look: {grade: kodak, grade_strength: 0.6, grain: 0.2, vhs: false, vignette: false}
+camera: {still_moves: [auto, push_in, snap_zoom], amount: 0.1, handheld: 0.8, punch_in_every: 2, punch: 1.2}
+transitions: {section: null}
+typography:
+  hook: {style: meme, anim: pop, pos: top}
+  line: {style: marker, anim: wobble}
+  cta:  {style: sticker_red, anim: pop, pos: center}
+sfx: {text_hit: pop-2, gain_db: -9, text_gain_db: -12, density: high}
+humor: {freeze_frame: true, snap_zoom_details: true, doodles: true}
+product: {flaw_hold: 1.6, flaw_label_style: marker, contain_style: contain_blur}
+copy:
+  hook: ["Me: I have enough jackets", "POV: you said 'just looking'"]
+  lines: ["the jacket:", "no regrets"]
+  cta: "Your turn"
