@@ -50,6 +50,15 @@ pip install faster-whisper         # optional: local captions for behind-the-sce
 Each is a preset (`presets/<id>.yaml`: structure in bars, cut patterns in beats, look, camera, type, SFX, humour)
 plus a Claude skill (`.claude/skills/rc-<id>/SKILL.md`: copy formulas, footage needs, tuning).
 
+## Floating garment (invisible-mannequin look, no generative AI)
+
+```
+./rc ghost footage/jacket_front.jpg --back footage/jacket_back.jpg
+```
+Clean cut-out (hanger hook removed), neckline cavity shadow, subtle volume, drop shadow, 2.5D sway or a real
+front→back turntable, plus transparent PNG and white shop-listing images. Every pixel comes from your photos; side
+views are never invented. Needs `pip install "rembg[cpu]==2.0.88"` (models download once, run locally).
+
 ## What the engine does
 
 - **Music-synced cutting.** Beat/tempo/downbeat tracking in numpy (spectral-flux onsets, harmonic-comb tempo,

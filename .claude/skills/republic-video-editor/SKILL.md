@@ -67,6 +67,10 @@ product's facts are unknown and matter (price, condition, drop date).
 - **Lasting feedback.** When the user gives a note that should apply to future videos, append it to
   `brand/editor_notes.md` and mirror it into `brand/overrides.yaml` if it maps to a preset key.
 
+## Floating garment
+Product photos → invisible-mannequin look and turntable: `.claude/skills/rc-floating-garment` (`./rc ghost`).
+Its MP4 can feed any skill as `hero_product_*` footage.
+
 ## Tools reference
 `./rc make <proj> [--skill X --idea "..." --duration 20 --music file --reference ref.mp4 --style-profile name]`
 `./rc analyze-ref <video> [--name n]` · `./rc render <timeline.json>` · `./rc qa <video> <timeline.json>`

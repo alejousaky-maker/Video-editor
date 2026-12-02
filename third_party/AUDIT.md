@@ -25,6 +25,9 @@ no paid API is called by default; no telemetry left on; install scripts not exec
 | Chromium / chrome-headless-shell | BSD-style | hyperframes renderer | optional |
 | faster-whisper | MIT (models: MIT/Apache) | local captions for kept speech | optional |
 | tesseract | Apache-2.0 | (reserved) OCR of reference text | optional |
+| rembg 2.0.88 (+ onnxruntime, scipy, scikit-image, pymatting, pooch) | MIT (deps BSD/MIT) | garment cut-outs for `./rc ghost`; no telemetry (its optional gradio UI has analytics disabled and is not used) | optional |
+| BiRefNet-general-lite / ISNet-general-use models | MIT / Apache-2.0 | cut-out weights, downloaded once from github.com/danielgatis/rembg releases to `~/.rembg` | optional |
+| ~~bria-rmbg-2.0~~ | CC BY-NC (non-commercial) | **not used** — commercial use not allowed | — |
 
 ## Assets
 

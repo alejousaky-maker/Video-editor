@@ -98,3 +98,21 @@ def test_caption_and_fcpxml(tmp_path):
     assert "cool?." not in cap and "Shop the rack." in cap and "#republicclothes" in cap
     p = DL.export_fcpxml(tl, tmp_path / "e.fcpxml")
     ET.parse(p)
+
+
+def test_ghost_volume_keeps_colour_and_projection_is_faithful():
+    from rcedit import ghost as G
+    g = Image.new("RGBA", (400, 500), (0, 0, 0, 0))
+    from PIL import ImageDraw
+    ImageDraw.Draw(g).rectangle([60, 40, 340, 470], fill=(176, 58, 36, 255))
+    v = G.add_volume(g)
+    assert G.fidelity(g, v) < 4.0                       # shading is luminance-only and subtle
+    a, b = np.array(g)[250, 200, :3].astype(float), np.array(v)[250, 200, :3].astype(float)
+    assert np.allclose(a / a.sum(), b / b.sum(), atol=0.01)   # hue/chromaticity unchanged at the centre
+    canvas = Image.new("RGBA", (1080, 1920), (255, 255, 255, 255))
+    l, r, _ = G.project(g, 0, 0, 1.0, 540, 900, canvas)
+    assert abs((r - l) - 400) < 1                        # no distortion when facing the camera
+    l2, r2, _ = G.project(g, 60, 0, 1.0, 540, 900, canvas.copy())
+    assert (r2 - l2) < 0.6 * 400                         # foreshortened when turned
+    yaws = G.yaw_track("turntable", 6.0, True)
+    assert yaws.max() >= 355 and abs(yaws[0]) < 7       # full real-pixel turn front -> back -> front

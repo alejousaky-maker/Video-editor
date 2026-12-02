@@ -319,6 +319,18 @@ def cmd_doctor(args) -> int:
     return 0 if all(ok for _, ok, n in rows if n == "required") else 1
 
 
+def cmd_ghost(args) -> int:
+    from .ghost import make_ghost
+    front = Path(args.front).resolve()
+    back = Path(args.back).resolve() if args.back else None
+    out = Path(args.out).resolve() if args.out else front.parent / "ghost"
+    r = make_ghost(front, back, out, args.motion, args.dur, args.bg, args.volume, args.neck, args.keep_hanger, args.fast)
+    print(json.dumps(r, indent=2))
+    for w in r["warnings"]:
+        print(f"[rc] WARNING: {w}", file=sys.stderr)
+    return 0 if r["faithful"] else 2
+
+
 def cmd_demo(args) -> int:
     from .demo import make_demo_project
     proj = make_demo_project(Path(args.dir), args.skill)
@@ -361,6 +373,18 @@ def main(argv=None) -> int:
     sub.add_parser("presets", help="list editing skills").set_defaults(fn=cmd_presets)
     sub.add_parser("setup", help="generate the sound kit + check dependencies").set_defaults(fn=cmd_setup)
     sub.add_parser("doctor", help="check dependencies").set_defaults(fn=cmd_doctor)
+    g = sub.add_parser("ghost", help="floating-garment (invisible mannequin look) from real photos, no generative AI")
+    g.add_argument("front", help="front photo (garment flat or on a hanger, plain background, whole garment in frame)")
+    g.add_argument("--back", help="back photo -> front/back turntable using only real pixels")
+    g.add_argument("--motion", default="auto", choices=["auto", "sway", "turntable", "still"])
+    g.add_argument("--dur", type=float, default=6.0)
+    g.add_argument("--bg", default="white", help="white | offwhite | paper | transparent | #hex")
+    g.add_argument("--volume", type=float, default=1.0, help="edge shading strength 0..1.5")
+    g.add_argument("--neck", type=float, default=1.0, help="neckline cavity shadow 0..1.5")
+    g.add_argument("--keep-hanger", action="store_true")
+    g.add_argument("--fast", action="store_true", help="ISNet cut-out (10x faster, plain backgrounds only)")
+    g.add_argument("--out")
+    g.set_defaults(fn=cmd_ghost)
     d = sub.add_parser("demo", help="create a synthetic test project (and render it)")
     d.add_argument("--dir", default=str(ROOT / "projects" / "demo"))
     d.add_argument("--skill", default="90s-commercial")
