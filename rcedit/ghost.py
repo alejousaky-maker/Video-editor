@@ -25,7 +25,7 @@ from .util import FPS, H, W, EditError, hex_rgb, log
 # Cut-out models (local, downloaded once to ~/.rembg): BiRefNet (MIT) is the most accurate on dark
 # garments / busy backgrounds; ISNet (Apache-2.0) is ~10x faster and fine on plain backdrops.
 # Never use bria-rmbg (non-commercial licence).
-MODEL = "birefnet-general-lite"
+MODEL = "birefnet-general"  # ~40 s/photo on CPU; lite misses sleeves on busy floors
 FAST_MODEL = "isnet-general-use"
 _SESSIONS: dict = {}
 
@@ -37,7 +37,11 @@ def _rembg_alpha(im: Image.Image, model: str = MODEL) -> np.ndarray | None:
     except ImportError:
         return None
     if model not in _SESSIONS:
-        _SESSIONS[model] = new_session(model)
+        import onnxruntime as ort
+        so = ort.SessionOptions()
+        so.enable_cpu_mem_arena = False  # without this one BiRefNet pass keeps ~9 GB reserved
+        so.enable_mem_pattern = False
+        _SESSIONS[model] = new_session(model, sess_opts=so)  # model always explicit: rembg's default is non-commercial
     out = remove(im, session=_SESSIONS[model], post_process_mask=True)
     return np.array(out.getchannel("A"), np.float32) / 255.0
 
@@ -67,7 +71,7 @@ def _largest_component(a: np.ndarray) -> np.ndarray:
 
 
 def _remove_hanger(a: np.ndarray) -> np.ndarray:
-    """Morphological opening on the top of the silhouette: thin hooks/wires vanish, fabric stays."""
+    """Remove only thin, tall pieces above the garment (hanger hooks/wires); collars and sleeves stay intact."""
     try:
         from scipy import ndimage
     except ImportError:
@@ -81,8 +85,17 @@ def _remove_hanger(a: np.ndarray) -> np.ndarray:
     top = slice(y0, y0 + int((y1 - y0) * 0.18))
     band = a[top] > 0.5
     opened = ndimage.binary_opening(band, structure=np.ones((2 * r + 1, 2 * r + 1)))
+    diff = band & ~opened
+    lab, n = ndimage.label(diff)
+    kill = np.zeros_like(band)
+    for i, sl in enumerate(ndimage.find_objects(lab), 1):
+        hh, ww = sl[0].stop - sl[0].start, sl[1].stop - sl[1].start
+        if hh > 2.5 * ww and ww <= 3 * r and sl[0].start == 0:  # tall, thin, reaching the top: a hook
+            kill |= lab == i
+    if not kill.any():
+        return a
     out = a.copy()
-    out[top] = np.where(opened, a[top], 0)
+    out[top] = np.where(kill, 0, a[top])
     return _largest_component(out)
 
 

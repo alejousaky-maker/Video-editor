@@ -21,8 +21,10 @@ Outputs (`ghost/` next to the photo unless `--out`): `hero_product_<name>_ghost.
 footage in `./rc make` — it is tagged hero/product), `<name>_ghost.png` (transparent), `_ghost_square.jpg`
 (2000x2000 shop listing), `_ghost_vertical.jpg`, back square, and a contact sheet.
 Motion: `turntable` (auto with a back photo), `sway` (±14° perspective, one photo), `still`.
-`--fast` = ISNet cut-out (seconds; plain backgrounds), default BiRefNet-lite (~30 s/photo on CPU, best on dark
-or busy shots). Tune `--volume` / `--neck` 0..1.5.
+Default cut-out = BiRefNet-general (~30–40 s/photo on CPU, ~8 GB RAM peak; handles busy floors, other clothes
+nearby, dark fabrics). `--fast` = ISNet (seconds, little RAM; plain backgrounds only). Hanger removal only deletes
+thin vertical hooks above the garment — collars and sleeves are never trimmed.
+Lay sleeves along the body (not raised) for a natural silhouette; the tool keeps whatever pose the photo has. Tune `--volume` / `--neck` 0..1.5.
 
 ## Check before delivering (mandatory)
 Open the sheet and a full-res frame. Reject and ask for a retake if: part of the garment is missing (the tool warns
