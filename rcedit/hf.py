@@ -54,12 +54,16 @@ ANIMS = {
 
 
 def _markup(text: str, split: str) -> str:
-    if split == "words":
-        return " ".join(f'<span class="w">{html.escape(w)}</span>' for w in text.split())
-    # letters animate individually but each word stays unbreakable (no "COMIN / G" wraps)
-    words = [f'<span class="wd">' + "".join(f'<span class="c">{html.escape(c)}</span>' for c in w) + "</span>"
-             for w in text.split()]
-    return " ".join(words)
+    """Word/letter spans for GSAP; an explicit newline in the copy becomes a line break."""
+    lines = []
+    for line in text.split("\n"):
+        if split == "words":
+            lines.append(" ".join(f'<span class="w">{html.escape(w)}</span>' for w in line.split()))
+        else:
+            # letters animate individually but each word stays unbreakable (no "COMIN / G" wraps)
+            lines.append(" ".join('<span class="wd">' + "".join(f'<span class="c">{html.escape(c)}</span>' for c in w)
+                                  + "</span>" for w in line.split()))
+    return "<br>".join(lines)
 
 
 def composition(spec: dict, assets: Path) -> str:
