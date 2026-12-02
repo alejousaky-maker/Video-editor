@@ -259,3 +259,45 @@ def make_demo_project(proj: Path, skill: str = "90s-commercial") -> Path:
     brief = {"skill": skill, **BRIEFS.get(skill, BRIEFS["90s-commercial"])}
     (proj / "brief.yaml").write_text(yaml.safe_dump(brief, sort_keys=False, allow_unicode=True), encoding="utf-8")
     return proj
+
+
+def turn_video(out: Path, mode: str = "spin", dur: float = 10.0) -> Path:
+    """Synthetic phone video of a hanging tee turning in front of a wall (for ghost-video tests).
+    mode 'spin' = 1.6 turns slowing down; 'swing' = twisting ±70° back and forth."""
+    from . import ghost as G
+    W_, H_, fps = 1080, 1920, 30
+    def cut(img):
+        a = G._classical_alpha(img)
+        rgba = img.convert("RGBA")
+        rgba.putalpha(Image.fromarray((a * 255).astype(np.uint8)))
+        return rgba.crop(rgba.getbbox())
+    front = cut(tee(1200, 1500, seed=1))
+    back = cut(tee(1200, 1500, seed=2, print_text="96"))
+    back = back.resize((int(back.width * front.height / back.height), front.height))
+    rng = np.random.default_rng(3)
+    wall = np.zeros((H_, W_, 3), np.float32) + np.array([212, 206, 196], np.float32)
+    yy = np.linspace(-1, 1, H_)[:, None]
+    xx = np.linspace(-1, 1, W_)[None, :]
+    wall *= (1 - 0.18 * (xx ** 2 + 0.6 * yy ** 2))[..., None]
+    wall = Image.fromarray(np.clip(wall, 0, 255).astype(np.uint8)).convert("RGBA")
+    ImageDraw.Draw(wall).line([(540, 0), (540, 330)], fill=(60, 60, 60, 255), width=4)
+    scale = 0.5 * H_ / front.height
+    cmd = ["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W_}x{H_}", "-r", str(fps),
+           "-i", "-", "-c:v", "libx264", "-crf", "20", "-pix_fmt", "yuv420p", str(out)]
+    p = subprocess.Popen(cmd, stdin=subprocess.PIPE)
+    for i in range(int(dur * fps)):
+        t = i / fps
+        if mode == "spin":
+            yaw = 360 * 1.6 * (1 - math.exp(-t / 6)) / (1 - math.exp(-dur / 6))
+        else:
+            yaw = 70 * math.sin(2 * math.pi * t / 3.4) * math.exp(-t / 25)
+        yn = (yaw + 180) % 360 - 180
+        g, ang = (front, yn) if abs(yn) <= 90 else (back, yn - math.copysign(180, yn))
+        fr = wall.copy()
+        G.project(g, float(np.clip(ang, -84, 84)), 0.8 * math.sin(t * 2), scale,
+                  540 + 14 * math.sin(2 * math.pi * t / 2.1), 330 + g.height * scale / 2, fr)
+        a = np.array(fr.convert("RGB"), np.float32) + rng.normal(0, 3, (H_, W_, 3))
+        p.stdin.write(np.clip(a, 0, 255).astype(np.uint8).tobytes())
+    p.stdin.close()
+    p.wait()
+    return out

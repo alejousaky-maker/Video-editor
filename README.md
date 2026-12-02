@@ -59,6 +59,10 @@ Clean cut-out (hanger hook removed), neckline cavity shadow, subtle volume, drop
 front→back turntable, plus transparent PNG and white shop-listing images. Every pixel comes from your photos; side
 views are never invented. Needs `pip install "rembg[cpu]==2.0.88"` (models download once, run locally).
 
+Better still, film the garment turning on a hanger and run `./rc ghost-video turn.mp4`: the analyzer checks the
+footage (spin vs swing, 360° coverage, framing, shake, flicker, sharpness), finds one exact turn for a seamless loop,
+and renders a floating 360° loop where every frame is a real view (`--analyze-only` for the report alone).
+
 ## What the engine does
 
 - **Music-synced cutting.** Beat/tempo/downbeat tracking in numpy (spectral-flux onsets, harmonic-comb tempo,

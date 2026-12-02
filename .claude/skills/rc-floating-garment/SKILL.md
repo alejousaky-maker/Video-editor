@@ -31,3 +31,20 @@ Open the sheet and a full-res frame. Reject and ask for a retake if: part of the
 when the garment touches the photo edge), background pieces or hands remain, logos/prints are cut, the cut-out ate
 fabric (dark velvet on dark backgrounds). `shading_delta_e` must stay < 4 (it is luminance-only).
 Defects stay visible: never paint over them. If a flaw exists, also deliver a close-up of it.
+
+## From a video of the garment turning (`./rc ghost-video`) — best result
+Every frame is a real view, so sides and sleeves are real (no flip trick).
+
+Shooting brief for the user: hang the garment (string or hanger on a door frame/curtain rail), phone fixed on a
+tripod/books, vertical, whole garment in frame (~60–80% of the height) with space around, plain contrasting wall,
+even daylight, 1080p/4K 30 fps. Twist the hanger and let it turn by itself: 8–15 s, at least one full turn.
+
+1. `./rc ghost-video turn.mp4 --analyze-only` → `turn/turn_analysis.json` + `turn_analysis.jpg`. Read both. It reports:
+   motion `spin` (keeps turning) or `swing` (twists back and forth), angle coverage (`full 360°` or `about ±N°`),
+   loop start/end (one full turn = exactly 2 side views, or one full back-and-forth), seam mismatch, garment in
+   frame, size, camera shake, light flicker, sharpness, `usable`, and concrete reshoot `advice`.
+   If not usable, send the user the advice instead of rendering junk.
+2. `./rc ghost-video turn.mp4 [--bg white|paper|#hex] [--loops 2] [--model birefnet-general-lite]` →
+   `hero_product_<name>_turn.mp4` (seamless loop; spins retimed to constant speed), widest-view shop stills, sheet.
+   ISNet ~1.1 s per cut-out frame on CPU (15 fps cut-outs, 30 fps picture). Use BiRefNet-lite only for hard footage.
+3. Inspect the sheet and a few full-res frames (edges, sleeves complete, logo legible) before delivering.

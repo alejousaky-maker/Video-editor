@@ -331,6 +331,19 @@ def cmd_ghost(args) -> int:
     return 0 if r["faithful"] else 2
 
 
+def cmd_ghost_video(args) -> int:
+    from .ghost_video import make_turn
+    v = Path(args.video).resolve()
+    out = Path(args.out).resolve() if args.out else v.parent / "turn"
+    kw = {} if args.analyze_only else {"bg": args.bg, "loops": args.loops, "model": args.model,
+                                       "retime": None if args.retime == "auto" else args.retime == "on"}
+    r = make_turn(v, out, args.analyze_only, **kw)
+    print(json.dumps(r, indent=2, ensure_ascii=False))
+    for a in r["analysis"]["advice"]:
+        print(f"[rc] advice: {a}", file=sys.stderr)
+    return 0 if r["analysis"]["usable"] else 2
+
+
 def cmd_demo(args) -> int:
     from .demo import make_demo_project
     proj = make_demo_project(Path(args.dir), args.skill)
@@ -385,6 +398,15 @@ def main(argv=None) -> int:
     g.add_argument("--fast", action="store_true", help="ISNet cut-out (10x faster, plain backgrounds only)")
     g.add_argument("--out")
     g.set_defaults(fn=cmd_ghost)
+    gv = sub.add_parser("ghost-video", help="analyse a turning-garment video and render a floating 360 loop")
+    gv.add_argument("video")
+    gv.add_argument("--analyze-only", action="store_true")
+    gv.add_argument("--bg", default="white")
+    gv.add_argument("--loops", type=int, default=2)
+    gv.add_argument("--model", default="isnet-general-use", help="isnet-general-use (fast) | birefnet-general-lite (hard footage)")
+    gv.add_argument("--retime", default="auto", choices=["auto", "on", "off"])
+    gv.add_argument("--out")
+    gv.set_defaults(fn=cmd_ghost_video)
     d = sub.add_parser("demo", help="create a synthetic test project (and render it)")
     d.add_argument("--dir", default=str(ROOT / "projects" / "demo"))
     d.add_argument("--skill", default="90s-commercial")

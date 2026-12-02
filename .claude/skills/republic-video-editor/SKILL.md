@@ -68,7 +68,8 @@ product's facts are unknown and matter (price, condition, drop date).
   `brand/editor_notes.md` and mirror it into `brand/overrides.yaml` if it maps to a preset key.
 
 ## Floating garment
-Product photos → invisible-mannequin look and turntable: `.claude/skills/rc-floating-garment` (`./rc ghost`).
+Product photos → invisible-mannequin look and turntable: `.claude/skills/rc-floating-garment` (`./rc ghost`);
+a video of the garment turning → real 360° loop with footage analysis (`./rc ghost-video`).
 Its MP4 can feed any skill as `hero_product_*` footage.
 
 ## Tools reference

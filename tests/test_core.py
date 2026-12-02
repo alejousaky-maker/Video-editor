@@ -116,3 +116,29 @@ def test_ghost_volume_keeps_colour_and_projection_is_faithful():
     assert (r2 - l2) < 0.6 * 400                         # foreshortened when turned
     yaws = G.yaw_track("turntable", 6.0, True)
     assert yaws.max() >= 355 and abs(yaws[0]) < 7       # full real-pixel turn front -> back -> front
+
+
+def test_turn_retime_and_edge_refine():
+    from rcedit import ghost_video as GV
+    # descriptor sequence whose change per frame is uneven -> retimed positions even out visual change
+    D = np.cumsum(np.concatenate([np.full(20, 1.0), np.full(20, 4.0)]))[:, None, None] * np.ones((1, 4, 4))
+    pos = GV._retime(D, 0, 39, 40)
+    assert pos[0] == 0 and np.all(np.diff(pos) > 0)
+    assert np.diff(pos)[:5].mean() > np.diff(pos)[-5:].mean()  # slow part sampled faster, fast part slower
+    rgb = np.zeros((60, 60, 3), np.uint8); rgb[:] = (220, 220, 220); rgb[15:45, 15:45] = (20, 40, 160)
+    a = np.zeros((60, 60), np.float32); a[15:45, 15:45] = 1; a[14, 15:45] = 0.5  # soft edge over the wall colour
+    out, a2 = GV.refine_edge(rgb, a)
+    assert a2[30, 30] == 1 and a2[0, 0] == 0
+    assert out[14, 30, 2] > 100  # edge pixel recoloured toward the garment blue, not the grey wall
+
+
+@pytest.mark.skipif(__import__("os").environ.get("RC_SLOW") != "1", reason="slow end-to-end; RC_SLOW=1")
+def test_turn_analyzer_end_to_end(tmp_path):
+    pytest.importorskip("rembg")
+    from rcedit.demo import turn_video
+    from rcedit.ghost_video import analyze_turn
+    spin = analyze_turn(turn_video(tmp_path / "spin.mp4", "spin"), tmp_path / "a")
+    assert spin["motion"] == "spin" and spin["angle_coverage"] == "full 360°"
+    assert 3.5 < spin["loop"]["length"] < 6.5
+    swing = analyze_turn(turn_video(tmp_path / "swing.mp4", "swing"), tmp_path / "b")
+    assert swing["motion"] == "swing" and abs(swing["loop"]["length"] - 3.4) < 0.25
