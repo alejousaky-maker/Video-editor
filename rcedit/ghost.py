@@ -56,6 +56,101 @@ def _classical_alpha(im: Image.Image) -> np.ndarray:
     return np.array(m, np.float32) / 255.0
 
 
+def skin_mask(rgb: np.ndarray) -> np.ndarray:
+    """Skin-coloured pixels (YCrCb box, robust across skin tones under normal light)."""
+    r, g, b = [rgb[..., i].astype(np.float32) for i in range(3)]
+    y = 0.299 * r + 0.587 * g + 0.114 * b
+    cr = (r - y) * 0.713 + 128
+    cb = (b - y) * 0.564 + 128
+    return (cr > 135) & (cr < 175) & (cb > 80) & (cb < 128) & (y > 50)
+
+
+def _protruding(comp_mask: np.ndarray, a: np.ndarray, ndimage) -> float:
+    """Share of a region's outer ring that is background: hands/hangers stick out of the outline,
+    prints and logos are surrounded by fabric."""
+    ring = ndimage.binary_dilation(comp_mask, iterations=4) & ~comp_mask
+    return float((a[ring] < 0.5).mean()) if ring.any() else 0.0
+
+
+def remove_hands(rgb: np.ndarray, a: np.ndarray, hanger: bool = True) -> np.ndarray:
+    """Drop hands/arms holding the garment and a visible clothes hanger.
+    Hands: skin-coloured regions that reach the frame edge, or that protrude from the outline.
+    Hanger: small light, colourless regions sticking out above the shoulders.
+    Fabric in the middle of the garment (skin-tone prints, white logos) is kept; a region larger
+    than 20% of the garment is never removed (a tan or white garment stays whole)."""
+    try:
+        from scipy import ndimage
+    except ImportError:
+        return a
+    h, w = a.shape
+    fg = a > 0.5
+    area = max(1, int(fg.sum()))
+    kill = np.zeros_like(fg)
+    m = max(3, int(0.03 * min(h, w)))
+    border = np.zeros_like(fg)
+    border[:m] = border[-m:] = True
+    border[:, :m] = border[:, -m:] = True
+    sk = skin_mask(rgb) & (a > 0.3)
+    if sk.mean() > 0.0005:
+        sk = ndimage.binary_closing(sk, iterations=3)
+        lab, n = ndimage.label(sk)
+        for i in range(1, n + 1):
+            comp = lab == i
+            sz = int(comp.sum())
+            if sz < 0.002 * area:
+                continue
+            if (comp & border).any():
+                kill |= comp  # skin entering from outside the frame = an arm, whatever its size
+            elif sz <= 0.20 * area and _protruding(comp, a, ndimage) > 0.25:
+                kill |= comp  # a hand sticking out of the outline
+    if hanger and fg.any():
+        ys, xs = np.where(fg)
+        y0, y1 = ys.min(), ys.max()
+        r, g, b = [rgb[..., i].astype(np.float32) for i in range(3)]
+        mx, mn = np.maximum(np.maximum(r, g), b), np.minimum(np.minimum(r, g), b)
+        light_neutral = (mx > 150) & ((mx - mn) < 0.18 * mx) & fg
+        top = np.zeros_like(fg)
+        top[y0: y0 + int(0.22 * (y1 - y0))] = True
+        lab, n = ndimage.label(light_neutral & top)
+        for i in range(1, n + 1):
+            comp = lab == i
+            sz = int(comp.sum())
+            if sz < 0.0005 * area or sz > 0.05 * area:
+                continue
+            if _protruding(comp, a, ndimage) > 0.30:
+                kill |= comp
+    # foreign objects (a helper's sleeve, a hanger, a wall patch): regions sticking out of the outline whose
+    # colour is far from the garment's own palette
+    if fg.sum() > 500:
+        from .analyze import kmeans_colors
+        from .util import srgb_to_lab
+        core = ndimage.binary_erosion(fg, iterations=max(3, int(0.02 * min(h, w))))
+        pix = rgb[core] if core.sum() > 300 else rgb[fg]
+        pal = np.array([c["lab"] for c in kmeans_colors(pix, k=4) if c["share"] > 0.08])
+        small = max(1, min(h, w) // 240)
+        lab_img = srgb_to_lab(rgb[::small, ::small])
+        dmin = np.min(np.linalg.norm(lab_img[..., None, :] - pal[None, None], axis=-1), axis=-1)
+        far = np.kron(dmin > 28, np.ones((small, small), bool))[:h, :w] & fg
+        lab2, n2 = ndimage.label(ndimage.binary_opening(far, iterations=2))
+        for i in range(1, n2 + 1):
+            comp = lab2 == i
+            sz = int(comp.sum())
+            if 0.001 * area < sz <= 0.15 * area and _protruding(comp, a, ndimage) > 0.30:
+                kill |= comp
+    if not kill.any():
+        return a
+    kill = ndimage.binary_dilation(kill, iterations=max(2, int(0.006 * min(h, w))))
+    out = np.where(kill, 0.0, a)
+    # smooth the new outline where something was removed (no torn edges), leave the rest untouched
+    zone = ndimage.binary_dilation(kill, iterations=max(6, int(0.02 * min(h, w))))
+    r = max(2, int(0.006 * min(h, w)))
+    sm = ndimage.uniform_filter(out, size=2 * r + 1)
+    sm = ndimage.binary_opening(sm > 0.5, iterations=r).astype(np.float32)
+    sm = ndimage.uniform_filter(sm, size=3)
+    out = np.where(zone, np.minimum(out, sm), out)
+    return _largest_component(out)
+
+
 def _largest_component(a: np.ndarray) -> np.ndarray:
     try:
         from scipy import ndimage
@@ -150,6 +245,8 @@ def _dist_inside(alpha: np.ndarray) -> np.ndarray:
 def add_volume(g: Image.Image, strength: float = 1.0, neck: float = 1.0) -> Image.Image:
     """Luminance-only shading: edge ambient occlusion + neckline cavity. Hue/saturation untouched."""
     a = np.array(g.getchannel("A"), np.float32) / 255
+    if (a > 0.5).sum() < 16:
+        return g
     rgb = np.array(g.convert("RGB"), np.float32)
     h, w = a.shape
     d = _dist_inside(a)
@@ -170,6 +267,8 @@ def neck_cavity(a: np.ndarray, strength: float = 1.0) -> np.ndarray:
     """Shadow just inside the neckline, as if the collar opened onto an empty interior."""
     h, w = a.shape
     ys, xs = np.where(a > 0.5)
+    if not len(ys):
+        return np.ones_like(a)
     y0 = ys.min()
     gw = xs.max() - xs.min()
     cx = (xs.min() + xs.max()) / 2

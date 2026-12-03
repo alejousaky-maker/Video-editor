@@ -44,7 +44,7 @@ def _decode_rgb(path: str, fps: float, w: int) -> np.ndarray:
 def _desc(frames: np.ndarray) -> np.ndarray:
     g = frames.astype(np.float32).mean(-1)
     h, w = g.shape[1:]
-    c = g[:, int(h * 0.08):int(h * 0.95), int(w * 0.1):int(w * 0.9)]
+    c = g[:, int(h * 0.28):int(h * 0.80), int(w * 0.25):int(w * 0.75)]  # garment body; arms/hands live outside
     return c - c.mean(axis=(1, 2), keepdims=True)
 
 
@@ -76,6 +76,7 @@ def analyze_turn(path: Path, out_dir: Path) -> dict:
         a = G._rembg_alpha(Image.fromarray(im), "u2netp")
         if a is None:
             raise EditError("rembg is required: pip install \"rembg[cpu]==2.0.88\"")
+        a = G.remove_hands(im, a)
         m = a > 0.5
         if not m.any():
             widths.append(0); heights.append(0); edge_hits.append(True); sharp.append(0); cx.append(0.5)
@@ -144,8 +145,18 @@ def analyze_turn(path: Path, out_dir: Path) -> dict:
             if (j == 0 or d[j] <= d[j - 1]) and (j == len(d) - 1 or d[j] <= d[j + 1]):
                 cands.append((float(d[j]) + 0.002 * j, s, int(e_range[j])))
     cands.sort()
+    ref_travel = np.median([_dist(D[i], D[min(n - 1, i + AN_FPS)]) for i in range(0, n - 1, 3)]) + 1e-6
+
+    def travel(a, b):  # how far the view gets from the loop's first frame (a loop must contain the turn)
+        idx = np.arange(a, b, max(1, (b - a) // 24))
+        return max(_dist(D[a], D[i]) for i in idx) / ref_travel
+
     best = None
-    for c in cands[:400]:
+    for c in cands:
+        if c[0] > cands[0][0] * 6 + 1e-6 and best is not None:
+            break
+        if travel(c[1], c[2]) < 1.5:
+            continue  # garment hardly moved: two still frames match trivially
         if kind == "spin" and dips and n_dips(c[1], c[2]) != 2:
             continue  # half a turn (front≈back) or two turns: not one clean 360°
         best = c
@@ -166,17 +177,21 @@ def analyze_turn(path: Path, out_dir: Path) -> dict:
     advice, ok = [], True
     if any(edge_hits):
         frac = float(np.mean(edge_hits))
-        advice.append(f"garment touches the frame edge in {frac:.0%} of frames — step back / zoom out")
-        ok = ok and frac < 0.2
+        advice.append(f"garment touches the frame edge in {frac:.0%} of frames — step back / zoom out "
+                      "(parts outside the frame can't be shown)")
     if np.median(heights) < 0.35:
         advice.append("garment is small in frame — move the phone closer (garment ~60–80% of the frame height)")
     if float(np.median(shake)) > 6:
         advice.append("camera moves — put the phone on a tripod or prop it on books")
     if flicker > 1.5:
         advice.append("light flickers — use daylight or steady lamps, no LED flicker")
-    if seam > 0.6:
+    if seam > 2.0 or (kind == "spin" and n_dips(s, e) < 2):
         advice.append("no clean repeat found — let it turn at least one full time (or one full back-and-forth)")
         ok = False
+    elif seam > 0.6:
+        advice.append("the turn is uneven (turned by hand), so start and end don't match exactly — small seams get "
+                      "a short crossfade, big ones are delivered as one clean turn; for a perfect loop, twist the "
+                      "hanger and let it spin freely, hands out of the frame")
     if kind == "swing":
         advice.append("it twists back and forth rather than spinning — wind the string/hanger more for a full 360°")
     if np.median(sharp) < 15:
@@ -283,16 +298,42 @@ def render_turn(path: Path, rep: dict, out_dir: Path, bg: str = "white", loops: 
     alphas = {}
     for k, i in enumerate(need):
         a = G._rembg_alpha(Image.fromarray(src[i]), model)
-        alphas[i] = a
+        alphas[i] = G.remove_hands(src[i], a)
         if k % 20 == 0:
             log(f"  {k}/{len(need)}")
+    # quality gate: a cut-out that suddenly loses the garment (thin side view against a dark background)
+    # is redone with BiRefNet, which is slower but far more robust
+    order = sorted(alphas)
+    areas = {k: float((alphas[k] > 0.5).mean()) for k in order}
+    retry = []
+    for j, k in enumerate(order):
+        nb = [areas[order[i]] for i in range(max(0, j - 3), min(len(order), j + 4)) if i != j]
+        if areas[k] < 0.01 or (nb and areas[k] < 0.6 * np.median(nb)):
+            retry.append(k)
+    if retry and model != "birefnet-general-lite":
+        log(f"re-cutting {len(retry)} weak frame(s) with BiRefNet ...")
+        for k in retry:
+            a = G.remove_hands(src[k], G._rembg_alpha(Image.fromarray(src[k]), "birefnet-general-lite"))
+            if (a > 0.5).mean() > areas[k]:
+                alphas[k] = a
+    still_bad = [k for k in order if (alphas[k] > 0.5).mean() < 0.01]
+    for k in still_bad:  # never show an empty frame: drop it, neighbours cover the time
+        alphas.pop(k)
     keys = np.array(sorted(alphas))
     # temporal smoothing (3-tap) to stop edge flicker
     sm = {}
     for j, k in enumerate(keys):
         nb = [alphas[keys[max(0, j - 1)]], alphas[k], alphas[keys[min(len(keys) - 1, j + 1)]]]
-        sm[k] = 0.25 * nb[0] + 0.5 * nb[1] + 0.25 * nb[2]
-        sm[k] = np.where(alphas[k] > 0.98, 1.0, sm[k])  # keep solid interiors crisp
+        avg = 0.25 * nb[0] + 0.5 * nb[1] + 0.25 * nb[2]
+        # smoothing may only nudge the edge within a few px of THIS frame's own outline: neighbours'
+        # outlines (where the garment was a moment ago) must never reveal background
+        from scipy import ndimage
+        cur = alphas[k]
+        r = max(2, int(0.003 * max(cur.shape)))
+        hi = ndimage.maximum_filter(cur, size=2 * r + 1)
+        lo = ndimage.minimum_filter(cur, size=2 * r + 1)
+        sm[k] = np.clip(avg, lo, hi)
+        sm[k] = np.where(cur > 0.98, np.maximum(sm[k], lo), sm[k])  # keep solid interiors crisp
     # stable framing: median garment height -> constant scale; smoothed centre
     boxes = {}
     for k, a in sm.items():
@@ -318,6 +359,12 @@ def render_turn(path: Path, rep: dict, out_dir: Path, bg: str = "white", loops: 
     cx_s = np.convolve(np.pad(cx_track, 7, mode="wrap"), np.ones(15) / 15, mode="same")[7:-7]
     frames_written = 0
     first_frames = []
+    seam = rep["loop"]["seam_mismatch"]
+    # a short crossfade hides a small seam; a big mismatch would ghost (two poses at once) -> one clean turn
+    xf = int(min(8, round(seam * 8), len(pos) // 4)) if 0.3 < seam <= 0.9 else 0
+    if seam > 0.9 and loops > 1:
+        log("start and end of the turn differ too much for an invisible loop — delivering one clean turn")
+        loops = 1
     for loop in range(max(1, loops)):
         for oi, x in enumerate(pos):
             i0 = int(np.floor(x))
@@ -326,6 +373,9 @@ def render_turn(path: Path, rep: dict, out_dir: Path, bg: str = "white", loops: 
             u = 0.0 if k1 == k0 else (x - k0) / (k1 - k0)
             # between cut-out frames take the conservative mask: the moving edge never drags background in
             a = sm[k0] if u < 0.05 else (sm[k1] if u > 0.95 else np.minimum(sm[k0], sm[k1]))
+            n0, n1 = (sm[k0] > 0.5).sum(), (sm[k1] > 0.5).sum()
+            if (a > 0.5).sum() < 0.85 * max(1, min(n0, n1)):  # fast motion: masks disagree -> nearest real mask
+                a = sm[k0] if u < 0.5 else sm[k1]
             rgb, a = refine_edge(src[int(round(x))], a)
             g = Image.fromarray(rgb).convert("RGBA")
             g.putalpha(Image.fromarray(np.clip(a * 255, 0, 255).astype(np.uint8)))
@@ -341,8 +391,12 @@ def render_turn(path: Path, rep: dict, out_dir: Path, bg: str = "white", loops: 
             G._ground_shadow(frame, ox + bb[0] * scale, ox + bb[2] * scale, oy + bb[3] * scale + bob, 0, 0.2)
             frame.alpha_composite(g, (ox, oy + bob))
             arr = np.array(frame.convert("RGB"))
-            if loop == 0 and oi < 3:
+            if loop == 0 and oi < max(3, xf):
                 first_frames.append(arr)
+            j = oi - (len(pos) - xf)
+            if xf and j >= 0:  # crossfade the end of the loop into its first frames (hides an uneven seam)
+                w_ = (j + 1) / (xf + 1)
+                arr = ((1 - w_) * arr.astype(np.float32) + w_ * first_frames[j].astype(np.float32)).astype(np.uint8)
             proc.stdin.write(arr.tobytes())
             frames_written += 1
     proc.stdin.close()
@@ -361,6 +415,7 @@ def render_turn(path: Path, rep: dict, out_dir: Path, bg: str = "white", loops: 
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(out), "-vf",
                     f"fps={8 / max(length, 0.5):.4f},scale=240:-2,tile=8x1", "-frames:v", "1", str(sheet)])
     return {"video": str(out), "frames": frames_written, "loop_seconds": round(length, 2), "retimed": retime,
+            "seam_crossfade_frames": xf,
             "stills": [str(f) for f in files], "sheet": str(sheet), "model": model}
 
 
