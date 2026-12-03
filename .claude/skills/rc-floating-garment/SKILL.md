@@ -52,3 +52,14 @@ even daylight, 1080p/4K 30 fps. Twist the hanger and let it turn by itself: 8–
    plain-wall footage. Hands, arms, hanger and a helper's sleeve are removed automatically; fabric that a hand
    covered is NOT invented — tell the user to film hands-free (string/hook, twist, let go).
 3. Inspect the sheet and a few full-res frames (edges, sleeves complete, logo legible) before delivering.
+
+## Best of both: photo turntable + real sides (`--front-photo/--back-photo`)
+When the user has a turning video AND clean front/back photos, this is the preferred look (the user picked it):
+`./rc ghost-video turn.mp4 --front-photo ghost/<name>_ghost.png --back-photo ghost/<name>_back_ghost.png`
+(raw photos also work; run `./rc ghost` first to check their cut-outs). Front hold (photo, gentle sway) →
+eased turn where 45°–135° are the REAL side frames from the video (constant speed so they are visible,
+continuous speed so the photo↔video switch doesn't jolt, motion blur at the switch) → back hold (photo) →
+turn through the other real side → same front photo, so it loops perfectly.
+Colours: `--tone video` (default) matches the photos to the unedited video (truer product colour, e.g. when the
+photos were edited dark); `--tone photo` keeps the photos' grade and matches the video to them.
+Without photos: `--style turntable` holds on the cleanest video frames; `--style loop` is the continuous turn.

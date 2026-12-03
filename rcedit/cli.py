@@ -337,6 +337,9 @@ def cmd_ghost_video(args) -> int:
     out = Path(args.out).resolve() if args.out else v.parent / "turn"
     kw = {} if args.analyze_only else {"bg": args.bg, "loops": args.loops,
                                        "model": "isnet-general-use" if args.fast else args.model,
+                                       "style": args.style, "hold": args.hold, "turn": args.turn,
+                                       "photo_front": args.front_photo, "photo_back": args.back_photo,
+                                       "tone": args.tone,
                                        "retime": None if args.retime == "auto" else args.retime == "on"}
     r = make_turn(v, out, args.analyze_only, **kw)
     print(json.dumps(r, indent=2, ensure_ascii=False))
@@ -406,6 +409,14 @@ def main(argv=None) -> int:
     gv.add_argument("--loops", type=int, default=2)
     gv.add_argument("--model", default="birefnet-general-lite",
                     help="birefnet-general-lite (default, ~13 s/frame on CPU, keeps sleeves on busy backgrounds) | isnet-general-use")
+    gv.add_argument("--style", default="turntable", choices=["turntable", "loop"],
+                    help="turntable: front hold -> turn -> back hold -> turn -> front (default); loop: continuous turn")
+    gv.add_argument("--hold", type=float, default=1.2, help="seconds on the front/back views (turntable)")
+    gv.add_argument("--front-photo", dest="front_photo", help="photo of the front (or its ./rc ghost PNG) for the front hold")
+    gv.add_argument("--back-photo", dest="back_photo", help="photo of the back (or its ./rc ghost PNG) for the back hold")
+    gv.add_argument("--tone", default="video", choices=["video", "photo"],
+                    help="with photos: match photos to the video's colours (default) or the video to the photos")
+    gv.add_argument("--turn", type=float, default=1.8, help="seconds per half turn (turntable)")
     gv.add_argument("--fast", action="store_true", help="ISNet cut-outs (~10x faster; may drop parts on busy backgrounds)")
     gv.add_argument("--retime", default="auto", choices=["auto", "on", "off"])
     gv.add_argument("--out")

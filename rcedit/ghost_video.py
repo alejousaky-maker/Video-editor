@@ -281,11 +281,14 @@ def _smooth(x: np.ndarray, k: int, wrap: bool = False) -> np.ndarray:
     return np.convolve(pad, np.ones(k) / k, mode="valid")
 
 
-def render_turn(path: Path, rep: dict, out_dir: Path, bg: str = "white", loops: int = 2,
-                model: str = "birefnet-general-lite", retime: bool | None = None, volume: float = 0.8) -> dict:
+def _prepare(path: Path, rep: dict, out_dir: Path, model: str, retime: bool | None, loops: int,
+             all_frames: bool = False, pre: float = 0.0, post: float = 0.0) -> dict:
+    """Cut out, clean and frame the loop frames (cached). Shared by the loop and turntable renders."""
     p = str(path)
     info = probe(p)
     s_t, e_t = rep["loop"]["start"], rep["loop"]["end"]
+    s_t = max(0.0, s_t - pre)
+    e_t = min(info["duration"] - 0.1, e_t + post)
     length = e_t - s_t
     retime = (rep["motion"] == "spin") if retime is None else retime
     # source frames of the loop at native-ish resolution (max 1280 px tall), at 30 fps
@@ -305,23 +308,26 @@ def render_turn(path: Path, rep: dict, out_dir: Path, bg: str = "white", loops: 
     # cut-outs at 15 fps on the source frames we need, alpha interpolated in between
     # every source frame that is shown gets its own cut-out: a neighbour's mask on a moving garment
     # lets background show through gaps (e.g. between sleeve and body)
-    need = sorted({int(np.floor(x)) for x in pos} | {min(n_src - 1, int(np.floor(x)) + 1) for x in pos})
+    need = list(range(n_src)) if all_frames else \
+        sorted({int(np.floor(x)) for x in pos} | {min(n_src - 1, int(np.floor(x)) + 1) for x in pos})
     log(f"cutting out {len(need)} frames ({model}) ...")
-    alphas = {}
+    alphas, raw_area = {}, {}
     # cut-outs are cached on disk (slow to make; re-renders and tweaks reuse them)
     import hashlib
     st = path.stat()
-    tag = hashlib.sha1(f"{path.resolve()}|{st.st_size}|{st.st_mtime}|{model}|{s_t:.3f}|{work_w}x{work_h}".encode()).hexdigest()[:12]
-    cdir = out_dir / ".cache" / f"alpha_{tag}"
+    tag = hashlib.sha1(f"{path.resolve()}|{st.st_size}|{st.st_mtime}|{model}|{work_w}x{work_h}".encode()).hexdigest()[:12]
+    cdir = out_dir / ".cache" / f"frames_{tag}"
     cdir.mkdir(parents=True, exist_ok=True)
+    f0 = int(round(s_t * FPS))  # cache files are named by absolute frame number in the source video
     for k, i in enumerate(need):
-        cf = cdir / f"{i:05d}.png"
+        cf = cdir / f"{f0 + i:06d}.png"
         if cf.exists():
             raw = np.array(Image.open(cf), np.float32) / 255
         else:
             raw = G._rembg_alpha(Image.fromarray(src[i]), model)
             Image.fromarray(np.clip(raw * 255, 0, 255).astype(np.uint8)).save(cf)
         alphas[i] = G._remove_hanger(G.remove_hands(src[i], raw))
+        raw_area[i] = float((raw > 0.5).sum())
         if k % 20 == 0:
             log(f"  {k}/{len(need)}")
     # quality gate: a cut-out that suddenly loses the garment (thin side view against a dark background)
@@ -391,6 +397,16 @@ def render_turn(path: Path, rep: dict, out_dir: Path, bg: str = "white", loops: 
         anchors[k] = (float(xs[band].mean()), float(ys.min()))
     hmed = np.median([b[3] - b[1] for b in boxes.values()])
     scale = (H * 0.62) / max(hmed, 1)
+    return dict(src=src, n_src=n_src, pos=pos, length=length, retime=retime, sm=sm, keys=keys, boxes=boxes,
+                anchors=anchors, scale=scale, work_w=work_w, work_h=work_h, raw_area=raw_area, s_t=s_t,
+                Dd=_desc(_decode_rgb(p, FPS, DW)[int(s_t * FPS): int(s_t * FPS) + n_src]))
+
+
+def render_turn(path: Path, rep: dict, out_dir: Path, bg: str = "white", loops: int = 2,
+                model: str = "birefnet-general-lite", retime: bool | None = None, volume: float = 0.8) -> dict:
+    P = _prepare(path, rep, out_dir, model, retime, loops)
+    src, n_src, pos, length, retime = P["src"], P["n_src"], P["pos"], P["length"], P["retime"]
+    sm, keys, boxes, anchors, scale = P["sm"], P["keys"], P["boxes"], P["anchors"], P["scale"]
     base = G._background(bg)
     out = out_dir / f"hero_product_{path.stem}_turn.mp4"
     cmd = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24",
@@ -512,5 +528,471 @@ def make_turn(path: Path, out_dir: Path, analyze_only: bool = False, **kw) -> di
         return res
     if not rep["usable"]:
         log("analysis says the footage is weak — rendering anyway, see advice")
-    res["render"] = render_turn(path, rep, out_dir, **kw)
+    style = kw.pop("style", "turntable")
+    if style == "turntable" and kw.get("photo_front") and kw.get("photo_back"):
+        kw = {k: v for k, v in kw.items() if k in ("bg", "model", "volume", "hold", "turn", "photo_front",
+                                                  "photo_back", "tone")}
+        res["render"] = render_spin(path, rep, out_dir, **kw)
+    elif style == "turntable":
+        kw = {k: v for k, v in kw.items() if k in ("bg", "model", "volume", "hold", "turn", "front", "back",
+                                                  "photo_front", "photo_back")}
+        res["render"] = render_turntable(path, rep, out_dir, **kw)
+    else:
+        kw = {k: v for k, v in kw.items() if k in ("bg", "model", "volume", "loops", "retime")}
+        res["render"] = render_turn(path, rep, out_dir, **kw)
     return res
+
+
+# ------------------------------------------------------------------ turntable style (product-page spin)
+def _ease(u: np.ndarray) -> np.ndarray:
+    u = np.clip(u, 0, 1)
+    return u * u * u * (u * (6 * u - 15) + 10)  # smootherstep: gentle start/stop, steady through the sides
+
+
+def _pick_hold(P: dict, lo: float, hi: float) -> int:
+    """Cleanest, most open view between frame indices lo..hi. A hold freezes the frame for over a second,
+    so every flaw shows: prefer frames where nothing had to be removed (no hand over the fabric), the garment
+    is fully inside the original video frame, and the outline is smooth (no bites from a removed hanger)."""
+    from scipy import ndimage
+    keys = [k for k in P["keys"] if lo <= k <= hi] or list(P["keys"])
+    wid = {k: P["boxes"][k][2] - P["boxes"][k][0] for k in keys}
+    wmax = max(wid.values())
+    best, best_s = keys[0], -1e9
+    for k in keys:
+        if wid[k] < 0.85 * wmax:
+            continue
+        m = P["sm"][k] > 0.5
+        if not m.any():
+            continue
+        kept = float(m.sum()) / max(1.0, P["raw_area"].get(k, 1.0))
+        edge = bool(m[:, :3].any() or m[:, -3:].any() or m[-3:].any())
+        r = max(3, int(0.012 * max(m.shape)))
+        closed = ndimage.binary_closing(np.pad(m, r), iterations=r)[r:-r, r:-r]
+        smooth = float(m.sum()) / max(1.0, float(closed.sum()))  # 1.0 = no bites or notches
+        g = P["src"][k].astype(np.float32).mean(-1)
+        lap = np.abs(4 * g[1:-1, 1:-1] - g[:-2, 1:-1] - g[2:, 1:-1] - g[1:-1, :-2] - g[1:-1, 2:])
+        sharp = float(lap[m[1:-1, 1:-1]].mean())
+        score = (30.0 * (min(kept, 1.0) - 1.0) + 40.0 * (smooth - 1.0) - (4.0 if edge else 0.0)
+                 + 1.0 * wid[k] / wmax + 0.02 * sharp)
+        if score > best_s:
+            best, best_s = k, score
+    return int(best)
+
+
+def _color_transfer(v_rgb: np.ndarray, v_mask: np.ndarray, p_rgb: np.ndarray, p_mask: np.ndarray):
+    """Per-channel gain/offset that maps the video's garment colours onto the photo's (one consistent look)."""
+    v = v_rgb[v_mask].astype(np.float32)
+    q = p_rgb[p_mask].astype(np.float32)
+    mv, sv = v.mean(0), v.std(0) + 1e-3
+    mq, sq = q.mean(0), q.std(0) + 1e-3
+    gain = np.clip(sq / sv, 0.7, 1.4)
+    return gain, mq - gain * mv
+
+
+def _photo_layer(png: Path) -> Image.Image:
+    im = Image.open(png).convert("RGBA")
+    return im.crop(im.getbbox())
+
+
+def render_turntable(path: Path, rep: dict, out_dir: Path, bg: str = "white", model: str = "birefnet-general-lite",
+                     hold: float = 1.2, turn: float = 1.8, volume: float = 0.8, sway: float = 5.0,
+                     front: float | None = None, back: float | None = None,
+                     photo_front: Path | None = None, photo_back: Path | None = None) -> dict:
+    """Front hold -> real turn to the back -> back hold -> real turn to the front -> front hold.
+    Holds use the cleanest real frame with a gentle 2.5D sway (like the photo turntable); the turns play the
+    real video frames, so the side views are the garment's true sides."""
+    # look a little before and after the detected turn for the cleanest, most frontal hold frames
+    info = probe(str(path))
+    pre = min(1.0, rep["loop"]["start"])
+    post = min(0.5, max(0.0, info["duration"] - 0.6 - rep["loop"]["end"]))
+    P = _prepare(path, rep, out_dir, model, True, 1, all_frames=True, pre=pre, post=post)
+    src, n, sm, boxes, anchors, scale = P["src"], P["n_src"], P["sm"], P["boxes"], P["anchors"], P["scale"]
+    keys = np.array(P["keys"])
+    half = max(max(anchors[k][0] - boxes[k][0], boxes[k][2] - anchors[k][0]) for k in boxes)
+    scale = min(scale, 0.44 * W / max(half, 1))
+    L = rep["loop"]["length"] * FPS
+    a0 = pre * FPS
+    fa = int((front - P["s_t"]) * FPS) if front is not None else _pick_hold(P, 0, a0 + 0.6 * FPS)
+    fb = int((back - P["s_t"]) * FPS) if back is not None else _pick_hold(P, a0 + 0.35 * L, a0 + 0.65 * L)
+    fc = _pick_hold(P, a0 + L - 0.6 * FPS, n - 1)
+    fa, fb, fc = (int(keys[np.argmin(np.abs(keys - x))]) for x in (fa, fb, fc))
+    log(f"turntable holds at video time: front {P['s_t'] + fa / FPS:.2f}s, back {P['s_t'] + fb / FPS:.2f}s, "
+        f"front {P['s_t'] + fc / FPS:.2f}s")
+    # visual progress curve over the loop -> constant visible turning speed between the holds
+    D = P["Dd"]
+    steps = np.array([_dist(D[i], D[i + 1]) for i in range(len(D) - 1)])
+    k = 9
+    steps = np.convolve(np.pad(steps, k // 2, mode="edge"), np.ones(k) / k, mode="valid") + 1e-6
+    prog = np.concatenate([[0], np.cumsum(steps)])
+
+    def seg_positions(a, b, nfr):
+        u = _ease(np.linspace(0, 1, nfr, endpoint=False) + 0.5 / nfr)
+        target = prog[a] + (prog[b] - prog[a]) * u
+        return np.interp(target, prog, np.arange(prog.size))
+
+    nh, nt = int(round(hold * FPS)), int(round(turn * FPS))
+    timeline = ([("hold", fa, j / max(1, nh)) for j in range(nh)] +
+                [("play", x, 0) for x in seg_positions(fa, fb, nt)] +
+                [("hold", fb, j / max(1, nh)) for j in range(nh)] +
+                [("play", x, 0) for x in seg_positions(fb, fc, nt)] +
+                [("hold", fc, j / max(1, nh)) for j in range(nh)])
+    base = G._background(bg)
+    out = out_dir / f"hero_product_{path.stem}_turntable.mp4"
+    cmd = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24",
+           "-s", f"{W}x{H}", "-r", str(FPS), "-i", "-", "-vf",
+           "scale=out_color_matrix=bt709:out_range=tv,format=yuv420p", "-c:v", "libx264", "-preset", "medium",
+           "-crf", "15", "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709",
+           "-movflags", "+faststart", str(out)]
+    proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stderr=subprocess.PIPE)
+    cache: dict = {}
+
+    def layer(i):  # premultiplied, decontaminated garment layer of source frame i
+        i = int(keys[np.argmin(np.abs(keys - i))])
+        if i not in cache:
+            rgb, a = refine_edge(src[i], sm[i])
+            if len(cache) > 6:
+                cache.pop(next(iter(cache)))
+            cache[i] = (rgb.astype(np.float32) * a[..., None], a, i)
+        return cache[i]
+
+    def compose(x):
+        """Garment RGBA at fractional source position x, with real motion blur when the turn is fast."""
+        i0 = int(np.floor(x))
+        f = x - i0
+        p0, a0, _ = layer(i0)
+        pm, a = p0, a0
+        if f > 0.02 and i0 + 1 < n:
+            p1, a1, _ = layer(i0 + 1)
+            pm, a = (1 - f) * p0 + f * p1, (1 - f) * a0 + f * a1
+        rgb = np.clip(pm / np.maximum(a, 1e-4)[..., None], 0, 255).astype(np.uint8)
+        g = Image.fromarray(rgb).convert("RGBA")
+        g.putalpha(Image.fromarray(np.clip(a * 255, 0, 255).astype(np.uint8)))
+        return g
+
+    # smooth anchor/box tracks along the output timeline (no wobble), holds keep their frame's values
+    xs = np.array([t[1] for t in timeline], float)
+
+    def track(d, idx):
+        return np.array([np.interp(xs, keys, [d[kk][idx] for kk in keys])]).ravel()
+    ax, ay = _smooth(track(anchors, 0), 15), _smooth(track(anchors, 1), 15)
+    bl, br, bt = _smooth(track(boxes, 0), 15), _smooth(track(boxes, 2), 15), _smooth(track(boxes, 3), 15)
+    # ---- optional photo holds (sharp, hands-free stills of the same garment) + colour consistency
+    photos = {}
+    for key, ph in (("front", photo_front), ("back", photo_back)):
+        if ph is None:
+            continue
+        ph = Path(ph)
+        if ph.suffix.lower() == ".png" and Image.open(ph).mode == "RGBA":
+            img = _photo_layer(ph)  # already a floating-garment cut-out (./rc ghost)
+        else:
+            img = G.add_volume(G.cutout(ph), volume * 1.25, 1.0)
+        al = np.array(img.getchannel("A")) > 128
+        ys_, xs_ = np.where(al)
+        band = ys_ < ys_.min() + 0.06 * (ys_.max() - ys_.min())
+        photos[key] = {"img": img, "anchor": (float(xs_[band].mean()), float(ys_.min())),
+                       "h": float(ys_.max() - ys_.min())}
+    transfer = {}
+    for key, k in (("front", fa), ("back", fb)):
+        if key in photos:
+            pim = np.array(photos[key]["img"])
+            transfer[key] = _color_transfer(src[k], sm[k] > 0.5, pim[..., :3], pim[..., 3] > 128)
+    if photos:
+        log(f"photo holds: {', '.join(photos)} — video colours matched to the photos")
+
+    def recolor(g: Image.Image, w_back: float) -> Image.Image:
+        if not transfer:
+            return g
+        tf = transfer.get("front", transfer.get("back"))
+        tb = transfer.get("back", tf)
+        gain = (1 - w_back) * tf[0] + w_back * tb[0]
+        off = (1 - w_back) * tf[1] + w_back * tb[1]
+        arr = np.array(g, np.float32)
+        arr[..., :3] = np.clip(arr[..., :3] * gain + off, 0, 255)
+        return Image.fromarray(arr.astype(np.uint8), "RGBA")
+
+    def hold_frame(oi, x, u, which):
+        t = oi / FPS
+        bob = 7 * math.sin(2 * math.pi * t / 3.2)
+        frame = base.copy()
+        yaw = sway * math.sin(math.pi * u) * math.sin(2 * math.pi * u)  # breathes, 0 at both ends
+        roll = 0.6 * math.sin(math.pi * u)
+        if which in photos:
+            ph = photos[which]
+            ps = (boxes[int(x)][3] - boxes[int(x)][1]) * scale / max(ph["h"], 1)
+            img, (pax, pay) = ph["img"], ph["anchor"]
+            cx = W / 2 + (img.width / 2 - pax) * ps
+            cy = H * 0.17 + bob + (img.height / 2 - pay) * ps
+            l, r, btm = G.project(G._drop_shadow(img), yaw, roll, ps, cx, cy, frame)
+            G._ground_shadow(frame, l + 60 * ps, r - 60 * ps, btm - 60 * ps, 0, 0.2)
+            return frame
+        key = ("v", x)
+        if key not in hold_cache:
+            g = compose(x)
+            if volume > 0:
+                g = G.add_volume(g, volume, neck=0.6)
+            bb = g.getbbox()
+            hold_cache[key] = (g.crop(bb), bb)
+        g, bb = hold_cache[key]
+        cx = W / 2 + ((bb[0] + bb[2]) / 2 - ax[oi]) * scale
+        cy = H * 0.17 + bob + ((bb[1] + bb[3]) / 2 - ay[oi]) * scale
+        l, r, btm = G.project(G._drop_shadow(g), yaw, roll, scale, cx, cy, frame)
+        G._ground_shadow(frame, l + 60 * scale, r - 60 * scale, btm - 60 * scale, 0, 0.2)
+        return frame
+
+    def play_frame(oi, x, speed, w_back):
+        t = oi / FPS
+        bob = 7 * math.sin(2 * math.pi * t / 3.2)
+        frame = base.copy()
+        subs = [x] if speed < 1.2 else [x - speed / 3, x, x + speed / 3]
+        gs = [compose(float(np.clip(sx, 0, n - 1))) for sx in subs]
+        if len(gs) > 1:  # real motion blur: premultiplied average of neighbouring real frames
+            arrs = [np.array(gg, np.float32) for gg in gs]
+            al = sum(aa[..., 3:4] for aa in arrs) / len(arrs)
+            col = sum(aa[..., :3] * aa[..., 3:4] for aa in arrs) / len(arrs) / np.maximum(al, 1e-3)
+            g = Image.fromarray(np.clip(np.concatenate([col, al], -1), 0, 255).astype(np.uint8), "RGBA")
+        else:
+            g = gs[0]
+        g = recolor(g, w_back)
+        if volume > 0:
+            g = G.add_volume(g, volume, neck=0.6)
+        g = G._drop_shadow(g)
+        g = g.resize((int(g.width * scale), int(g.height * scale)), Image.LANCZOS)
+        ox = int(round(W / 2 - ax[oi] * scale - 60 * scale))
+        oy = int(round(H * 0.17 - ay[oi] * scale + bob - 60 * scale))
+        G._ground_shadow(frame, ox + (bl[oi] + 60) * scale, ox + (br[oi] + 60) * scale,
+                         oy + (bt[oi] + 60) * scale, 0, 0.2)
+        frame.alpha_composite(g, (ox, oy))
+        return frame
+
+    hold_cache: dict = {}
+    xf = 8 if photos else 0  # dissolve between photo hold and video turn while the turn is still slow
+    seg_of = []  # which hold each hold-frame shows
+    order_holds = ["front", "back", "front"]
+    hi = -1
+    prev_kind = None
+    for kind, x, u in timeline:
+        if kind == "hold" and prev_kind != "hold":
+            hi += 1
+        seg_of.append(order_holds[min(hi, 2)] if kind == "hold" else None)
+        prev_kind = kind
+    prev_x = xs[0]
+    turn_idx = -1
+    for oi, (kind, x, u) in enumerate(timeline):
+        if kind == "hold":
+            frame = hold_frame(oi, x, u, seg_of[oi])
+        else:
+            if oi == 0 or timeline[oi - 1][0] == "hold":
+                turn_idx += 1
+                j0 = oi
+            j = oi - j0
+            # colour blend weight: 0 = front look, 1 = back look
+            frac = j / max(1, nt - 1)
+            w_back = frac if turn_idx == 0 else 1 - frac
+            frame = play_frame(oi, x, abs(x - prev_x), w_back)
+            if xf:
+                if j < xf:  # dissolve from the previous photo hold (its end pose)
+                    prev_hold = order_holds[turn_idx]
+                    hf = hold_frame(oi, timeline[j0 - 1][1], 1.0, prev_hold)
+                    wv = (j + 1) / (xf + 1)
+                    frame = Image.blend(hf.convert("RGB"), frame.convert("RGB"), wv).convert("RGBA")
+                k_end = nt - 1 - j
+                if k_end < xf:  # dissolve into the next photo hold (its start pose)
+                    next_hold = order_holds[turn_idx + 1]
+                    hf = hold_frame(oi, timeline[j0 + nt][1], 0.0, next_hold)
+                    wv = (k_end + 1) / (xf + 1)
+                    frame = Image.blend(hf.convert("RGB"), frame.convert("RGB"), wv).convert("RGBA")
+        prev_x = x
+        proc.stdin.write(np.array(frame.convert("RGB")).tobytes())
+    proc.stdin.close()
+    err = proc.stderr.read().decode(errors="replace")
+    if proc.wait() != 0:
+        raise EditError(f"turntable render failed: {err[-600:]}")
+    sheet = out_dir / f"{path.stem}_turntable_sheet.jpg"
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(out), "-vf",
+                    f"fps={10 / (len(timeline) / FPS):.4f},scale=216:-2,tile=10x1", "-frames:v", "1", str(sheet)])
+    return {"video": str(out), "frames": len(timeline), "seconds": round(len(timeline) / FPS, 2),
+            "holds_video_time": [round(P["s_t"] + x / FPS, 2) for x in (fa, fb, fc)], "sheet": str(sheet)}
+
+
+# ------------------------------------------------------------------ hybrid spin: photo turntable + real sides
+def _spin_profile(u: np.ndarray) -> np.ndarray:
+    """0..1 -> 0..180°: accelerate to 45° in 1/3, constant speed 45°→135° (the real sides) in 1/3,
+    decelerate to 180° in 1/3. Speed is continuous everywhere (no jolt at the photo/video switch)."""
+    u = np.clip(u, 0, 1)
+    return np.where(u < 1 / 3, 45 * (3 * u) ** 2,
+                    np.where(u < 2 / 3, 45 + 270 * (u - 1 / 3),
+                             180 - 45 * (3 * (1 - u)) ** 2))
+
+
+def render_spin(path: Path, rep: dict, out_dir: Path, photo_front: Path, photo_back: Path, bg: str = "white",
+                model: str = "birefnet-general-lite", hold: float = 1.2, turn: float = 1.8, volume: float = 0.8,
+                sway: float = 5.0, tone: str = "video") -> dict:
+    """The photo-turntable look (clean, sharp stills, gentle sway, eased spin) with the garment's REAL side
+    views from the video between 45° and 135° — where a flat photo would look like cardboard.
+    tone='video' matches the photos to the video's (unedited) colours; tone='photo' does the opposite."""
+    info = probe(str(path))
+    pre = min(1.0, rep["loop"]["start"])
+    post = min(0.5, max(0.0, info["duration"] - 0.6 - rep["loop"]["end"]))
+    P = _prepare(path, rep, out_dir, model, True, 1, all_frames=True, pre=pre, post=post)
+    src, n, sm, boxes, anchors = P["src"], P["n_src"], P["sm"], P["boxes"], P["anchors"]
+    keys = np.array(P["keys"])
+    L, a0 = rep["loop"]["length"] * FPS, pre * FPS
+    fa = _pick_hold(P, 0, a0 + 0.6 * FPS)
+    fb = _pick_hold(P, a0 + 0.35 * L, a0 + 0.65 * L)
+    fc = _pick_hold(P, a0 + L - 0.6 * FPS, n - 1)
+    D = P["Dd"]
+    steps = np.array([_dist(D[i], D[i + 1]) for i in range(len(D) - 1)])
+    steps = np.convolve(np.pad(steps, 4, mode="edge"), np.ones(9) / 9, mode="valid") + 1e-6
+    prog = np.concatenate([[0], np.cumsum(steps)])
+
+    def video_pos(theta):  # source frame showing the garment at angle theta (0..360)
+        if theta <= 180:
+            a, b, f = fa, fb, theta / 180
+        else:
+            a, b, f = fb, fc, (theta - 180) / 180
+        return float(np.interp(prog[a] + f * (prog[b] - prog[a]), prog, np.arange(prog.size)))
+
+    # ---- photos (cut-outs), tone-matched
+    def load(ph):
+        ph = Path(ph)
+        if ph.suffix.lower() == ".png" and Image.open(ph).mode == "RGBA":
+            return _photo_layer(ph)
+        return G.add_volume(G.cutout(ph), volume * 1.25, 1.0)
+    phot = {"front": load(photo_front), "back": load(photo_back)}
+    for key, k in (("front", fa), ("back", fb)):
+        im = np.array(phot[key]).astype(np.float32)
+        pm = im[..., 3] > 128
+        if tone == "video":
+            gain, off = _color_transfer(im[..., :3].astype(np.uint8), pm, src[k], sm[k] > 0.5)
+            im[..., :3] = np.clip(im[..., :3] * gain + off, 0, 255)
+            phot[key] = Image.fromarray(im.astype(np.uint8), "RGBA")
+    vt = {}
+    if tone == "photo":
+        for key, k in (("front", fa), ("back", fb)):
+            pim = np.array(phot[key])
+            vt[key] = _color_transfer(src[k], sm[k] > 0.5, pim[..., :3], pim[..., 3] > 128)
+
+    def ph_anchor(img):
+        al = np.array(img.getchannel("A")) > 128
+        ys_, xs_ = np.where(al)
+        band = ys_ < ys_.min() + 0.06 * (ys_.max() - ys_.min())
+        return float(xs_[band].mean()), float(ys_.min()), float(ys_.max() - ys_.min())
+
+    pa = {k: ph_anchor(v) for k, v in phot.items()}
+    # ---- common size: garment height ~60% of the frame, never wider than the frame
+    target_h = 0.60 * H
+    ps = {k: target_h / pa[k][2] for k in phot}
+    for k in phot:
+        ps[k] = min(ps[k], 0.88 * W / phot[k].width)
+    # video frames are scaled so the garment is exactly as tall on screen as in the photos (no size jump at
+    # the photo/video switch); width is checked only on the side frames that are actually shown
+    used = sorted({int(keys[np.argmin(np.abs(keys - video_pos(th)))])
+                   for th in list(np.linspace(45, 135, 24)) + list(np.linspace(225, 315, 24))})
+    vh = np.median([boxes[k][3] - boxes[k][1] for k in used])
+    photo_h_screen = np.mean([pa[k][2] * ps[k] for k in phot])
+    vs = photo_h_screen / vh
+    half = max(max(anchors[k][0] - boxes[k][0], boxes[k][2] - anchors[k][0]) for k in used)
+    vs = min(vs, 0.47 * W / half)
+    # ---- rotation direction: make the photo's perspective turn the same way the garment really turns
+    j = int(np.clip(np.interp(prog[fa] + 0.17 * (prog[fb] - prog[fa]), prog, np.arange(prog.size)), 0, n - 1))
+    jk = int(keys[np.argmin(np.abs(keys - j))])
+    left = anchors[jk][0] - boxes[jk][0]
+    right = boxes[jk][2] - anchors[jk][0]
+    direction = 1.0 if left >= right else -1.0  # project(): +yaw brings the left half nearer (wider)
+    base = G._background(bg)
+    out = out_dir / f"hero_product_{path.stem}_spin.mp4"
+    cmd = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24",
+           "-s", f"{W}x{H}", "-r", str(FPS), "-i", "-", "-vf",
+           "scale=out_color_matrix=bt709:out_range=tv,format=yuv420p", "-c:v", "libx264", "-preset", "medium",
+           "-crf", "15", "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709",
+           "-movflags", "+faststart", str(out)]
+    proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stderr=subprocess.PIPE)
+    lay_cache: dict = {}
+
+    def vlayer(i):
+        i = int(keys[np.argmin(np.abs(keys - i))])
+        if i not in lay_cache:
+            rgb, a = refine_edge(src[i], sm[i])
+            if len(lay_cache) > 8:
+                lay_cache.pop(next(iter(lay_cache)))
+            lay_cache[i] = (rgb.astype(np.float32) * a[..., None], a)
+        return lay_cache[i]
+
+    def video_rgba(x, theta):
+        i0 = int(np.floor(x))
+        f = x - i0
+        p0, a0_ = vlayer(i0)
+        pm, a = p0, a0_
+        if f > 0.02 and i0 + 1 < n:
+            p1, a1 = vlayer(i0 + 1)
+            pm, a = (1 - f) * p0 + f * p1, (1 - f) * a0_ + f * a1
+        rgb = np.clip(pm / np.maximum(a, 1e-4)[..., None], 0, 255)
+        if vt:
+            wb = np.clip(1 - abs(((theta % 360) - 180) / 180), 0, 1)  # 0 at front, 1 at back
+            gain = (1 - wb) * vt["front"][0] + wb * vt["back"][0]
+            off = (1 - wb) * vt["front"][1] + wb * vt["back"][1]
+            rgb = np.clip(rgb * gain + off, 0, 255)
+        g = Image.fromarray(np.dstack([rgb, a * 255]).astype(np.uint8), "RGBA")
+        return G.add_volume(g, volume, neck=0.6) if volume > 0 else g
+
+    def draw(theta, bob, roll, canvas):
+        """Garment at angle theta (degrees, 0 = front, 180 = back) onto canvas."""
+        th = theta % 360
+        if th <= 45 or th >= 315 or 135 <= th <= 225:
+            key = "front" if (th <= 45 or th >= 315) else "back"
+            yaw = (th if th <= 180 else th - 360) if key == "front" else th - 180
+            img, (pax, pay, _) = phot[key], pa[key]
+            s_ = ps[key]
+            cx = W / 2 + (img.width / 2 - pax) * s_
+            cy = H * 0.17 + bob + (img.height / 2 - pay) * s_
+            l, r, btm = G.project(G._drop_shadow(img), direction * yaw, roll, s_, cx, cy, canvas)
+            G._ground_shadow(canvas, l + 60 * s_, r - 60 * s_, btm - 60 * s_, 0, 0.2)
+        else:
+            x = video_pos(theta if theta <= 360 else theta - 360)
+            xk = int(keys[np.argmin(np.abs(keys - x))])
+            g = G._drop_shadow(video_rgba(x, theta))
+            g = g.resize((int(g.width * vs), int(g.height * vs)), Image.LANCZOS)
+            ax_, ay_ = anchors[xk]
+            ox = int(round(W / 2 - ax_ * vs - 60 * vs))
+            oy = int(round(H * 0.17 - ay_ * vs + bob - 60 * vs))
+            bb = boxes[xk]
+            G._ground_shadow(canvas, ox + (bb[0] + 60) * vs, ox + (bb[2] + 60) * vs, oy + (bb[3] + 60) * vs, 0, 0.2)
+            canvas.alpha_composite(g, (ox, oy))
+
+    nh, nt = int(round(hold * FPS)), int(round(turn * FPS))
+    plan = ([("hold", 0.0, k / nh) for k in range(nh)] +
+            [("turn", float(t), 0) for t in _spin_profile((np.arange(nt) + 0.5) / nt)] +
+            [("hold", 180.0, k / nh) for k in range(nh)] +
+            [("turn", 180.0 + float(t), 0) for t in _spin_profile((np.arange(nt) + 0.5) / nt)] +
+            [("hold", 360.0, k / nh) for k in range(nh)])
+    prev = 0.0
+    for oi, (kind, theta, u) in enumerate(plan):
+        t = oi / FPS
+        bob = 7 * math.sin(2 * math.pi * t / 3.2)
+        frame = base.copy()
+        if kind == "hold":
+            sway_yaw = sway * math.sin(math.pi * u) * math.sin(2 * math.pi * u)
+            draw(theta + sway_yaw, bob, 0.6 * math.sin(math.pi * u), frame)
+        else:
+            speed = abs(theta - prev)
+            if speed > 2.5:  # motion blur: average sub-angles (mixes photo and real frame right at a switch)
+                subs = [theta - speed / 3, theta, theta + speed / 3]
+                acc = np.zeros((H, W, 3), np.float32)
+                for sth in subs:
+                    fr = base.copy()
+                    draw(sth, bob, 0.0, fr)
+                    acc += np.array(fr.convert("RGB"), np.float32)
+                frame = Image.fromarray((acc / len(subs)).astype(np.uint8)).convert("RGBA")
+            else:
+                draw(theta, bob, 0.0, frame)
+        prev = theta
+        proc.stdin.write(np.array(frame.convert("RGB")).tobytes())
+    proc.stdin.close()
+    err = proc.stderr.read().decode(errors="replace")
+    if proc.wait() != 0:
+        raise EditError(f"spin render failed: {err[-600:]}")
+    sheet = out_dir / f"{path.stem}_spin_sheet.jpg"
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(out), "-vf",
+                    f"fps={10 / (len(plan) / FPS):.4f},scale=216:-2,tile=10x1", "-frames:v", "1", str(sheet)])
+    return {"video": str(out), "seconds": round(len(plan) / FPS, 2), "direction": direction, "tone": tone,
+            "video_reference_frames": [round(P["s_t"] + x / FPS, 2) for x in (fa, fb, fc)], "sheet": str(sheet)}
