@@ -324,7 +324,8 @@ def cmd_ghost(args) -> int:
     front = Path(args.front).resolve()
     back = Path(args.back).resolve() if args.back else None
     out = Path(args.out).resolve() if args.out else front.parent / "ghost"
-    r = make_ghost(front, back, out, args.motion, args.dur, args.bg, args.volume, args.neck, args.keep_hanger, args.fast)
+    r = make_ghost(front, back, out, args.motion, args.dur, args.bg, args.volume, args.neck,
+                   not args.remove_hanger, args.fast)
     print(json.dumps(r, indent=2))
     for w in r["warnings"]:
         print(f"[rc] WARNING: {w}", file=sys.stderr)
@@ -339,7 +340,7 @@ def cmd_ghost_video(args) -> int:
                                        "model": "isnet-general-use" if args.fast else args.model,
                                        "style": args.style, "hold": args.hold, "turn": args.turn,
                                        "photo_front": args.front_photo, "photo_back": args.back_photo,
-                                       "tone": args.tone,
+                                       "tone": args.tone, "remove_hanger": args.remove_hanger,
                                        "retime": None if args.retime == "auto" else args.retime == "on"}
     r = make_turn(v, out, args.analyze_only, **kw)
     print(json.dumps(r, indent=2, ensure_ascii=False))
@@ -398,7 +399,9 @@ def main(argv=None) -> int:
     g.add_argument("--bg", default="white", help="white | offwhite | paper | transparent | #hex")
     g.add_argument("--volume", type=float, default=1.0, help="edge shading strength 0..1.5")
     g.add_argument("--neck", type=float, default=1.0, help="neckline cavity shadow 0..1.5")
-    g.add_argument("--keep-hanger", action="store_true")
+    g.add_argument("--remove-hanger", action="store_true",
+                   help="also remove the clothes hanger (off by default: the hanger stays, so the collar looks natural)")
+    g.add_argument("--keep-hanger", action="store_true", help=argparse.SUPPRESS)  # old flag; keeping is the default
     g.add_argument("--fast", action="store_true", help="ISNet cut-out (10x faster, plain backgrounds only)")
     g.add_argument("--out")
     g.set_defaults(fn=cmd_ghost)
@@ -417,6 +420,8 @@ def main(argv=None) -> int:
     gv.add_argument("--tone", default="video", choices=["video", "photo"],
                     help="with photos: match photos to the video's colours (default) or the video to the photos")
     gv.add_argument("--turn", type=float, default=1.8, help="seconds per half turn (turntable)")
+    gv.add_argument("--remove-hanger", action="store_true",
+                    help="also remove the clothes hanger (off by default: the hanger stays, so the collar looks natural)")
     gv.add_argument("--fast", action="store_true", help="ISNet cut-outs (~10x faster; may drop parts on busy backgrounds)")
     gv.add_argument("--retime", default="auto", choices=["auto", "on", "off"])
     gv.add_argument("--out")

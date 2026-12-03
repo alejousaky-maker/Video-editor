@@ -282,7 +282,8 @@ def _smooth(x: np.ndarray, k: int, wrap: bool = False) -> np.ndarray:
 
 
 def _prepare(path: Path, rep: dict, out_dir: Path, model: str, retime: bool | None, loops: int,
-             all_frames: bool = False, pre: float = 0.0, post: float = 0.0) -> dict:
+             all_frames: bool = False, pre: float = 0.0, post: float = 0.0,
+             remove_hanger: bool = not G.KEEP_HANGER) -> dict:
     """Cut out, clean and frame the loop frames (cached). Shared by the loop and turntable renders."""
     p = str(path)
     info = probe(p)
@@ -326,7 +327,8 @@ def _prepare(path: Path, rep: dict, out_dir: Path, model: str, retime: bool | No
         else:
             raw = G._rembg_alpha(Image.fromarray(src[i]), model)
             Image.fromarray(np.clip(raw * 255, 0, 255).astype(np.uint8)).save(cf)
-        alphas[i] = G._remove_hanger(G.remove_hands(src[i], raw))
+        a_ = G.remove_hands(src[i], raw, hanger=remove_hanger)
+        alphas[i] = G._remove_hanger(a_) if remove_hanger else a_
         raw_area[i] = float((raw > 0.5).sum())
         if k % 20 == 0:
             log(f"  {k}/{len(need)}")
@@ -342,7 +344,9 @@ def _prepare(path: Path, rep: dict, out_dir: Path, model: str, retime: bool | No
     if retry and not model.startswith("birefnet"):
         log(f"re-cutting {len(retry)} weak frame(s) with BiRefNet ...")
         for k in retry:
-            a = G._remove_hanger(G.remove_hands(src[k], G._rembg_alpha(Image.fromarray(src[k]), "birefnet-general-lite")))
+            a = G.remove_hands(src[k], G._rembg_alpha(Image.fromarray(src[k]), "birefnet-general-lite"),
+                               hanger=remove_hanger)
+            a = G._remove_hanger(a) if remove_hanger else a
             if (a > 0.5).mean() > areas[k]:
                 alphas[k] = a
     still_bad = [k for k in order if (alphas[k] > 0.5).mean() < 0.01]
@@ -403,8 +407,9 @@ def _prepare(path: Path, rep: dict, out_dir: Path, model: str, retime: bool | No
 
 
 def render_turn(path: Path, rep: dict, out_dir: Path, bg: str = "white", loops: int = 2,
-                model: str = "birefnet-general-lite", retime: bool | None = None, volume: float = 0.8) -> dict:
-    P = _prepare(path, rep, out_dir, model, retime, loops)
+                model: str = "birefnet-general-lite", retime: bool | None = None, volume: float = 0.8,
+                remove_hanger: bool = not G.KEEP_HANGER) -> dict:
+    P = _prepare(path, rep, out_dir, model, retime, loops, remove_hanger=remove_hanger)
     src, n_src, pos, length, retime = P["src"], P["n_src"], P["pos"], P["length"], P["retime"]
     sm, keys, boxes, anchors, scale = P["sm"], P["keys"], P["boxes"], P["anchors"], P["scale"]
     base = G._background(bg)
@@ -531,14 +536,14 @@ def make_turn(path: Path, out_dir: Path, analyze_only: bool = False, **kw) -> di
     style = kw.pop("style", "turntable")
     if style == "turntable" and kw.get("photo_front") and kw.get("photo_back"):
         kw = {k: v for k, v in kw.items() if k in ("bg", "model", "volume", "hold", "turn", "photo_front",
-                                                  "photo_back", "tone")}
+                                                  "photo_back", "tone", "remove_hanger")}
         res["render"] = render_spin(path, rep, out_dir, **kw)
     elif style == "turntable":
         kw = {k: v for k, v in kw.items() if k in ("bg", "model", "volume", "hold", "turn", "front", "back",
-                                                  "photo_front", "photo_back")}
+                                                  "photo_front", "photo_back", "remove_hanger")}
         res["render"] = render_turntable(path, rep, out_dir, **kw)
     else:
-        kw = {k: v for k, v in kw.items() if k in ("bg", "model", "volume", "loops", "retime")}
+        kw = {k: v for k, v in kw.items() if k in ("bg", "model", "volume", "loops", "retime", "remove_hanger")}
         res["render"] = render_turn(path, rep, out_dir, **kw)
     return res
 
@@ -597,7 +602,8 @@ def _photo_layer(png: Path) -> Image.Image:
 def render_turntable(path: Path, rep: dict, out_dir: Path, bg: str = "white", model: str = "birefnet-general-lite",
                      hold: float = 1.2, turn: float = 1.8, volume: float = 0.8, sway: float = 5.0,
                      front: float | None = None, back: float | None = None,
-                     photo_front: Path | None = None, photo_back: Path | None = None) -> dict:
+                     photo_front: Path | None = None, photo_back: Path | None = None,
+                     remove_hanger: bool = not G.KEEP_HANGER) -> dict:
     """Front hold -> real turn to the back -> back hold -> real turn to the front -> front hold.
     Holds use the cleanest real frame with a gentle 2.5D sway (like the photo turntable); the turns play the
     real video frames, so the side views are the garment's true sides."""
@@ -605,7 +611,8 @@ def render_turntable(path: Path, rep: dict, out_dir: Path, bg: str = "white", mo
     info = probe(str(path))
     pre = min(1.0, rep["loop"]["start"])
     post = min(0.5, max(0.0, info["duration"] - 0.6 - rep["loop"]["end"]))
-    P = _prepare(path, rep, out_dir, model, True, 1, all_frames=True, pre=pre, post=post)
+    P = _prepare(path, rep, out_dir, model, True, 1, all_frames=True, pre=pre, post=post,
+                 remove_hanger=remove_hanger)
     src, n, sm, boxes, anchors, scale = P["src"], P["n_src"], P["sm"], P["boxes"], P["anchors"], P["scale"]
     keys = np.array(P["keys"])
     half = max(max(anchors[k][0] - boxes[k][0], boxes[k][2] - anchors[k][0]) for k in boxes)
@@ -685,7 +692,7 @@ def render_turntable(path: Path, rep: dict, out_dir: Path, bg: str = "white", mo
         if ph.suffix.lower() == ".png" and Image.open(ph).mode == "RGBA":
             img = _photo_layer(ph)  # already a floating-garment cut-out (./rc ghost)
         else:
-            img = G.add_volume(G.cutout(ph), volume * 1.25, 1.0)
+            img = G.add_volume(G.cutout(ph, remove_hanger=remove_hanger), volume * 1.25, 1.0)
         al = np.array(img.getchannel("A")) > 128
         ys_, xs_ = np.where(al)
         band = ys_ < ys_.min() + 0.06 * (ys_.max() - ys_.min())
@@ -826,14 +833,15 @@ def _spin_profile(u: np.ndarray) -> np.ndarray:
 
 def render_spin(path: Path, rep: dict, out_dir: Path, photo_front: Path, photo_back: Path, bg: str = "white",
                 model: str = "birefnet-general-lite", hold: float = 1.2, turn: float = 1.8, volume: float = 0.8,
-                sway: float = 5.0, tone: str = "video") -> dict:
+                sway: float = 5.0, tone: str = "video", remove_hanger: bool = not G.KEEP_HANGER) -> dict:
     """The photo-turntable look (clean, sharp stills, gentle sway, eased spin) with the garment's REAL side
     views from the video between 45° and 135° — where a flat photo would look like cardboard.
     tone='video' matches the photos to the video's (unedited) colours; tone='photo' does the opposite."""
     info = probe(str(path))
     pre = min(1.0, rep["loop"]["start"])
     post = min(0.5, max(0.0, info["duration"] - 0.6 - rep["loop"]["end"]))
-    P = _prepare(path, rep, out_dir, model, True, 1, all_frames=True, pre=pre, post=post)
+    P = _prepare(path, rep, out_dir, model, True, 1, all_frames=True, pre=pre, post=post,
+                 remove_hanger=remove_hanger)
     src, n, sm, boxes, anchors = P["src"], P["n_src"], P["sm"], P["boxes"], P["anchors"]
     keys = np.array(P["keys"])
     L, a0 = rep["loop"]["length"] * FPS, pre * FPS
@@ -857,7 +865,7 @@ def render_spin(path: Path, rep: dict, out_dir: Path, photo_front: Path, photo_b
         ph = Path(ph)
         if ph.suffix.lower() == ".png" and Image.open(ph).mode == "RGBA":
             return _photo_layer(ph)
-        return G.add_volume(G.cutout(ph), volume * 1.25, 1.0)
+        return G.add_volume(G.cutout(ph, remove_hanger=remove_hanger), volume * 1.25, 1.0)
     phot = {"front": load(photo_front), "back": load(photo_back)}
     for key, k in (("front", fa), ("back", fb)):
         im = np.array(phot[key]).astype(np.float32)

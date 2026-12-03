@@ -5,13 +5,17 @@ description: Republic Clothes floating-garment / invisible-mannequin ("maniquí 
 
 # Floating garment (`./rc ghost`)
 
+**House rules (from the owner):** keep the clothes hanger — never remove it (the collar looks odd without it);
+only hands, arms and helpers are removed. Preferred spin = the photo turntable (front/back photos, quick flip,
+no side views) in the garment's true colour.
+
 Faithful alternative to AI "ghost mannequin" tools: every visible pixel is from the user's photos.
 Never generates side/back views; the edge-on instant of a turn passes in motion-blurred frames.
 
 ## Photos to ask for (tell the user exactly this)
 - Whole garment in frame with space around it; plain background that contrasts with the garment
   (white wall/sheet for dark clothes, dark for light clothes); even daylight, no harsh shadows; full resolution.
-- Flat-lay from straight above, or on a hanger against a wall (hook is removed automatically).
+- Flat-lay from straight above, or on a hanger against a wall (the hanger stays in the picture).
 - For the turn: a **front** and a **back** photo, same setup and distance.
 - Name them `<name>_front.jpg` / `<name>_back.jpg`.
 
@@ -22,8 +26,8 @@ footage in `./rc make` — it is tagged hero/product), `<name>_ghost.png` (trans
 (2000x2000 shop listing), `_ghost_vertical.jpg`, back square, and a contact sheet.
 Motion: `turntable` (auto with a back photo), `sway` (±14° perspective, one photo), `still`.
 Default cut-out = BiRefNet-general (~30–40 s/photo on CPU, ~8 GB RAM peak; handles busy floors, other clothes
-nearby, dark fabrics). `--fast` = ISNet (seconds, little RAM; plain backgrounds only). Hanger removal only deletes
-thin vertical hooks above the garment — collars and sleeves are never trimmed.
+nearby, dark fabrics). `--fast` = ISNet (seconds, little RAM; plain backgrounds only). The hanger is kept by
+default; `--remove-hanger` exists but the owner does not want it.
 Lay sleeves along the body (not raised) for a natural silhouette; the tool keeps whatever pose the photo has. Tune `--volume` / `--neck` 0..1.5.
 
 ## Check before delivering (mandatory)

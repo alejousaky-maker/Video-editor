@@ -72,7 +72,25 @@ def _protruding(comp_mask: np.ndarray, a: np.ndarray, ndimage) -> float:
     return float((a[ring] < 0.5).mean()) if ring.any() else 0.0
 
 
-def remove_hands(rgb: np.ndarray, a: np.ndarray, hanger: bool = True, _second: bool = False) -> np.ndarray:
+# House rule (Republic Clothes): the clothes hanger STAYS in the picture — removing it leaves odd shapes at the
+# collar. Only hands/arms/helpers are removed. Opt in to hanger removal with remove_hanger/--remove-hanger.
+KEEP_HANGER = True
+
+
+def _hanger_zone(rgb: np.ndarray, fg: np.ndarray) -> np.ndarray:
+    """Light, colourless pixels in the top part of the garment's outline (white or grey plastic hanger)."""
+    ys, xs = np.where(fg)
+    if not len(ys):
+        return np.zeros_like(fg)
+    y0, y1 = ys.min(), ys.max()
+    r, g, b = [rgb[..., i].astype(np.float32) for i in range(3)]
+    mx, mn = np.maximum(np.maximum(r, g), b), np.minimum(np.minimum(r, g), b)
+    top = np.zeros_like(fg)
+    top[max(0, y0 - 5): y0 + int(0.22 * (y1 - y0))] = True
+    return (mx > 95) & ((mx - mn) < 0.18 * mx) & top
+
+
+def remove_hands(rgb: np.ndarray, a: np.ndarray, hanger: bool = False, _second: bool = False) -> np.ndarray:
     """Drop hands/arms holding the garment and a visible clothes hanger.
     Hands: skin-coloured regions that reach the frame edge, or that protrude from the outline.
     Hanger: small light, colourless regions sticking out above the shoulders.
@@ -150,9 +168,14 @@ def remove_hands(rgb: np.ndarray, a: np.ndarray, hanger: bool = True, _second: b
                 mean_lab = srgb_to_lab(rgb[comp].mean(0))
                 if np.linalg.norm(bgpal - mean_lab, axis=1).min() < 14:
                     kill |= comp
+    if not hanger:  # keep the hanger: never remove its pixels, whatever rule flagged them
+        protect = ndimage.binary_dilation(_hanger_zone(rgb, fg), iterations=3)
+        kill &= ~protect
     if not kill.any():
         return a
     kill = ndimage.binary_dilation(kill, iterations=max(2, int(0.006 * min(h, w))))
+    if not hanger:
+        kill &= ~protect
     out = np.where(kill, 0.0, a)
     if not _second:
         # what counts as "the top of the garment" changes once an arm above the collar is gone:
@@ -214,7 +237,8 @@ def _remove_hanger(a: np.ndarray) -> np.ndarray:
 WARNINGS: list[str] = []
 
 
-def cutout(path: str | Path, max_side: int = 1800, remove_hanger: bool = True, model: str = MODEL) -> Image.Image:
+def cutout(path: str | Path, max_side: int = 1800, remove_hanger: bool = not KEEP_HANGER,
+           model: str = MODEL) -> Image.Image:
     im = ImageOps.exif_transpose(Image.open(path)).convert("RGB")
     im.thumbnail((max_side, max_side), Image.LANCZOS)
     if max(im.size) < 900:
@@ -226,7 +250,7 @@ def cutout(path: str | Path, max_side: int = 1800, remove_hanger: bool = True, m
     a = _largest_component(a)
     if remove_hanger:
         a = _remove_hanger(a)
-        a = remove_hands(np.array(im), a)  # hands, visible hanger, helper's sleeve
+    a = remove_hands(np.array(im), a, hanger=remove_hanger)  # hands/helpers always; hanger only on request
     m = a > 0.5
     edges = {"top": m[0].mean(), "bottom": m[-1].mean(), "left": m[:, 0].mean(), "right": m[:, -1].mean()}
     cut = [k for k, v in edges.items() if v > 0.03 and k != "top"]
@@ -491,7 +515,7 @@ def fidelity(cut: Image.Image, shaded: Image.Image) -> float:
 
 
 def make_ghost(front: Path, back: Path | None, out_dir: Path, motion: str = "auto", dur: float = 6.0,
-               bg: str = "white", volume: float = 1.0, neck: float = 1.0, keep_hanger: bool = False,
+               bg: str = "white", volume: float = 1.0, neck: float = 1.0, keep_hanger: bool = KEEP_HANGER,
                fast: bool = False) -> dict:
     out_dir.mkdir(parents=True, exist_ok=True)
     WARNINGS.clear()
