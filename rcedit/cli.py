@@ -335,7 +335,8 @@ def cmd_ghost_video(args) -> int:
     from .ghost_video import make_turn
     v = Path(args.video).resolve()
     out = Path(args.out).resolve() if args.out else v.parent / "turn"
-    kw = {} if args.analyze_only else {"bg": args.bg, "loops": args.loops, "model": args.model,
+    kw = {} if args.analyze_only else {"bg": args.bg, "loops": args.loops,
+                                       "model": "isnet-general-use" if args.fast else args.model,
                                        "retime": None if args.retime == "auto" else args.retime == "on"}
     r = make_turn(v, out, args.analyze_only, **kw)
     print(json.dumps(r, indent=2, ensure_ascii=False))
@@ -403,7 +404,9 @@ def main(argv=None) -> int:
     gv.add_argument("--analyze-only", action="store_true")
     gv.add_argument("--bg", default="white")
     gv.add_argument("--loops", type=int, default=2)
-    gv.add_argument("--model", default="isnet-general-use", help="isnet-general-use (fast) | birefnet-general-lite (hard footage)")
+    gv.add_argument("--model", default="birefnet-general-lite",
+                    help="birefnet-general-lite (default, ~13 s/frame on CPU, keeps sleeves on busy backgrounds) | isnet-general-use")
+    gv.add_argument("--fast", action="store_true", help="ISNet cut-outs (~10x faster; may drop parts on busy backgrounds)")
     gv.add_argument("--retime", default="auto", choices=["auto", "on", "off"])
     gv.add_argument("--out")
     gv.set_defaults(fn=cmd_ghost_video)

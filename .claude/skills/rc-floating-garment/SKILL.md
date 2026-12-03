@@ -45,6 +45,10 @@ even daylight, 1080p/4K 30 fps. Twist the hanger and let it turn by itself: 8–
    frame, size, camera shake, light flicker, sharpness, `usable`, and concrete reshoot `advice`.
    If not usable, send the user the advice instead of rendering junk.
 2. `./rc ghost-video turn.mp4 [--bg white|paper|#hex] [--loops 2] [--model birefnet-general-lite]` →
-   `hero_product_<name>_turn.mp4` (seamless loop; spins retimed to constant speed), widest-view shop stills, sheet.
-   ISNet ~1.1 s per cut-out frame on CPU (15 fps cut-outs, 30 fps picture). Use BiRefNet-lite only for hard footage.
+   `hero_product_<name>_turn.mp4` (seamless loop when the turn repeats cleanly, otherwise one clean turn; spins
+   retimed to constant speed, fractional frames blended, anchored at the collar), widest-view shop stills, sheet.
+   Cut-outs: BiRefNet-lite by default (~13 s per frame on CPU at 15 fps, so ~20–25 min for a 6 s turn) because
+   the fast ISNet model drops whole sleeves against busy backgrounds; `--fast` uses ISNet (~1 s/frame) for
+   plain-wall footage. Hands, arms, hanger and a helper's sleeve are removed automatically; fabric that a hand
+   covered is NOT invented — tell the user to film hands-free (string/hook, twist, let go).
 3. Inspect the sheet and a few full-res frames (edges, sleeves complete, logo legible) before delivering.

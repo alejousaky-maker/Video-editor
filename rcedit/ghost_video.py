@@ -251,7 +251,9 @@ def angle_sheet(path: Path, rep: dict, out: Path, cells: int = 8) -> Path:
 # ------------------------------------------------------------------ render
 def refine_edge(rgb: np.ndarray, a: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     """Tighter alpha + edge colour decontamination (background tint removed from soft edge pixels)."""
-    a2 = np.clip((a - 0.25) / 0.6, 0, 1).astype(np.float32)
+    # decisive matte: the model's unsure (half-transparent) areas — a pale hand, a blurred hanger — become
+    # clearly in or out instead of a ghostly smear; real fabric edges stay a few px soft
+    a2 = np.clip((a - 0.40) / 0.30, 0, 1).astype(np.float32)
     solid = (a2 > 0.97).astype(np.float32)
     rad = max(2, int(min(a.shape) * 0.006))
     num = np.array(Image.fromarray((rgb * solid[..., None]).astype(np.uint8)).filter(ImageFilter.BoxBlur(rad)), np.float32)
@@ -265,14 +267,22 @@ def refine_edge(rgb: np.ndarray, a: np.ndarray) -> tuple[np.ndarray, np.ndarray]
 def _retime(D: np.ndarray, s: int, e: int, n_out: int) -> np.ndarray:
     """Source positions (in descriptor frames) giving constant visual change per output frame."""
     steps = np.array([_dist(D[i], D[i + 1]) for i in range(s, e)])
-    steps = np.convolve(steps, np.ones(5) / 5, mode="same") + 1e-6
+    k = min(15, max(3, len(steps) // 6) | 1)
+    steps = np.convolve(np.pad(steps, k // 2, mode="edge"), np.ones(k) / k, mode="valid") + 1e-6
     prog = np.concatenate([[0], np.cumsum(steps)])
     target = np.linspace(0, prog[-1], n_out, endpoint=False)
     return s + np.interp(target, prog, np.arange(prog.size))
 
 
+def _smooth(x: np.ndarray, k: int, wrap: bool = False) -> np.ndarray:
+    x = np.asarray(x, np.float64)
+    k = max(1, min(k, len(x) // 2 * 2 - 1)) | 1
+    pad = np.pad(x, k // 2, mode="wrap" if wrap else "edge")
+    return np.convolve(pad, np.ones(k) / k, mode="valid")
+
+
 def render_turn(path: Path, rep: dict, out_dir: Path, bg: str = "white", loops: int = 2,
-                model: str = "isnet-general-use", retime: bool | None = None, volume: float = 0.8) -> dict:
+                model: str = "birefnet-general-lite", retime: bool | None = None, volume: float = 0.8) -> dict:
     p = str(path)
     info = probe(p)
     s_t, e_t = rep["loop"]["start"], rep["loop"]["end"]
@@ -293,12 +303,25 @@ def render_turn(path: Path, rep: dict, out_dir: Path, bg: str = "white", loops: 
         pos = np.arange(n_out, dtype=float)
     pos = np.clip(pos, 0, n_src - 1)
     # cut-outs at 15 fps on the source frames we need, alpha interpolated in between
-    need = sorted({int(x) // 2 * 2 for x in pos} | {min(n_src - 1, int(x) // 2 * 2 + 2) for x in pos})
+    # every source frame that is shown gets its own cut-out: a neighbour's mask on a moving garment
+    # lets background show through gaps (e.g. between sleeve and body)
+    need = sorted({int(np.floor(x)) for x in pos} | {min(n_src - 1, int(np.floor(x)) + 1) for x in pos})
     log(f"cutting out {len(need)} frames ({model}) ...")
     alphas = {}
+    # cut-outs are cached on disk (slow to make; re-renders and tweaks reuse them)
+    import hashlib
+    st = path.stat()
+    tag = hashlib.sha1(f"{path.resolve()}|{st.st_size}|{st.st_mtime}|{model}|{s_t:.3f}|{work_w}x{work_h}".encode()).hexdigest()[:12]
+    cdir = out_dir / ".cache" / f"alpha_{tag}"
+    cdir.mkdir(parents=True, exist_ok=True)
     for k, i in enumerate(need):
-        a = G._rembg_alpha(Image.fromarray(src[i]), model)
-        alphas[i] = G.remove_hands(src[i], a)
+        cf = cdir / f"{i:05d}.png"
+        if cf.exists():
+            raw = np.array(Image.open(cf), np.float32) / 255
+        else:
+            raw = G._rembg_alpha(Image.fromarray(src[i]), model)
+            Image.fromarray(np.clip(raw * 255, 0, 255).astype(np.uint8)).save(cf)
+        alphas[i] = G._remove_hanger(G.remove_hands(src[i], raw))
         if k % 20 == 0:
             log(f"  {k}/{len(need)}")
     # quality gate: a cut-out that suddenly loses the garment (thin side view against a dark background)
@@ -310,16 +333,38 @@ def render_turn(path: Path, rep: dict, out_dir: Path, bg: str = "white", loops: 
         nb = [areas[order[i]] for i in range(max(0, j - 3), min(len(order), j + 4)) if i != j]
         if areas[k] < 0.01 or (nb and areas[k] < 0.6 * np.median(nb)):
             retry.append(k)
-    if retry and model != "birefnet-general-lite":
+    if retry and not model.startswith("birefnet"):
         log(f"re-cutting {len(retry)} weak frame(s) with BiRefNet ...")
         for k in retry:
-            a = G.remove_hands(src[k], G._rembg_alpha(Image.fromarray(src[k]), "birefnet-general-lite"))
+            a = G._remove_hanger(G.remove_hands(src[k], G._rembg_alpha(Image.fromarray(src[k]), "birefnet-general-lite")))
             if (a > 0.5).mean() > areas[k]:
                 alphas[k] = a
     still_bad = [k for k in order if (alphas[k] > 0.5).mean() < 0.01]
     for k in still_bad:  # never show an empty frame: drop it, neighbours cover the time
         alphas.pop(k)
     keys = np.array(sorted(alphas))
+    # flicker cleanup: small bits present in one frame but in neither neighbour (a hanger end, a finger,
+    # a speck) are strays — real fabric persists from frame to frame at 30 fps
+    from scipy import ndimage as _nd
+    cleaned = {}
+    for j, k in enumerate(keys):
+        cur = alphas[k]
+        if 0 < j < len(keys) - 1 and keys[j + 1] - keys[j - 1] <= 4:
+            prev_m = _nd.binary_dilation(alphas[keys[j - 1]] > 0.5, iterations=3)
+            next_m = _nd.binary_dilation(alphas[keys[j + 1]] > 0.5, iterations=3)
+            lone = (cur > 0.5) & ~prev_m & ~next_m
+            if lone.any():
+                lab, nl = _nd.label(lone)
+                area = max(1, int((cur > 0.5).sum()))
+                kill = np.zeros_like(lone)
+                for i in range(1, nl + 1):
+                    comp = lab == i
+                    if comp.sum() < 0.03 * area:
+                        kill |= comp
+                if kill.any():
+                    cur = np.where(_nd.binary_dilation(kill, iterations=2), 0.0, cur)
+        cleaned[k] = cur
+    alphas = cleaned
     # temporal smoothing (3-tap) to stop edge flicker
     sm = {}
     for j, k in enumerate(keys):
@@ -334,14 +379,18 @@ def render_turn(path: Path, rep: dict, out_dir: Path, bg: str = "white", loops: 
         lo = ndimage.minimum_filter(cur, size=2 * r + 1)
         sm[k] = np.clip(avg, lo, hi)
         sm[k] = np.where(cur > 0.98, np.maximum(sm[k], lo), sm[k])  # keep solid interiors crisp
-    # stable framing: median garment height -> constant scale; smoothed centre
-    boxes = {}
+    # stable framing: constant scale; anchor = the collar (the real hanging point), smoothed over time
+    boxes, anchors = {}, {}
     for k, a in sm.items():
         ys, xs = np.where(a > 0.5)
-        boxes[k] = (xs.min(), ys.min(), xs.max(), ys.max()) if len(xs) else (0, 0, work_w, work_h)
+        if not len(xs):
+            boxes[k], anchors[k] = (0, 0, work_w, work_h), (work_w / 2, 0)
+            continue
+        boxes[k] = (xs.min(), ys.min(), xs.max(), ys.max())
+        band = ys < ys.min() + 0.06 * (ys.max() - ys.min())
+        anchors[k] = (float(xs[band].mean()), float(ys.min()))
     hmed = np.median([b[3] - b[1] for b in boxes.values()])
     scale = (H * 0.62) / max(hmed, 1)
-    tops = np.median([b[1] for b in boxes.values()])
     base = G._background(bg)
     out = out_dir / f"hero_product_{path.stem}_turn.mp4"
     cmd = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24",
@@ -350,13 +399,43 @@ def render_turn(path: Path, rep: dict, out_dir: Path, bg: str = "white", loops: 
            "-crf", "16", "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709",
            "-movflags", "+faststart", str(out)]
     proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stderr=subprocess.PIPE)
-    cx_track = []
-    for x in pos:
-        k0 = keys[keys <= x].max() if (keys <= x).any() else keys[0]
-        k1 = keys[keys >= x].min() if (keys >= x).any() else keys[-1]
-        b = boxes[k0]
-        cx_track.append((b[0] + b[2]) / 2)
-    cx_s = np.convolve(np.pad(cx_track, 7, mode="wrap"), np.ones(15) / 15, mode="same")[7:-7]
+
+    def key_pair(i):
+        k0 = keys[keys <= i].max() if (keys <= i).any() else keys[0]
+        k1 = keys[keys > k0].min() if (keys > k0).any() else k0
+        return k0, k1
+
+    def interp(d, i):
+        k0, k1 = key_pair(i)
+        u = 0.0 if k1 == k0 else (i - k0) / (k1 - k0)
+        return [(1 - u) * a + u * b for a, b in zip(d[k0], d[k1])]
+
+    def alpha_at(i):
+        if i in sm:
+            return sm[i]
+        k0, k1 = key_pair(i)
+        u = 0.0 if k1 == k0 else (i - k0) / (k1 - k0)
+        a = sm[k0] if u < 0.05 else (sm[k1] if u > 0.95 else np.minimum(sm[k0], sm[k1]))
+        n0, n1 = (sm[k0] > 0.5).sum(), (sm[k1] > 0.5).sum()
+        if (a > 0.5).sum() < 0.85 * max(1, min(n0, n1)):  # fast motion: masks disagree -> nearest real mask
+            a = sm[k0] if u < 0.5 else sm[k1]
+        return a
+
+    wrap = loops > 1
+    anc = np.array([interp(anchors, x) for x in pos])
+    bxs = np.array([interp(boxes, x) for x in pos])
+    win = 21
+    ax_s, ay_s = _smooth(anc[:, 0], win, wrap), _smooth(anc[:, 1], win, wrap)
+    bl, br, bb_ = _smooth(bxs[:, 0], win, wrap), _smooth(bxs[:, 2], win, wrap), _smooth(bxs[:, 3], win, wrap)
+    cache: dict = {}
+
+    def layer(i):  # decontaminated, premultiplied garment layer of source frame i
+        if i not in cache:
+            rgb, a = refine_edge(src[i], alpha_at(i))
+            cache.clear() if len(cache) > 4 else None
+            cache[i] = (rgb.astype(np.float32) * a[..., None], a)
+        return cache[i]
+
     frames_written = 0
     first_frames = []
     seam = rep["loop"]["seam_mismatch"]
@@ -367,16 +446,23 @@ def render_turn(path: Path, rep: dict, out_dir: Path, bg: str = "white", loops: 
         loops = 1
     for loop in range(max(1, loops)):
         for oi, x in enumerate(pos):
+            # fractional source position: premultiplied blend of the two neighbouring frames (no judder,
+            # and no wall colour bleeding in where only one frame has garment)
             i0 = int(np.floor(x))
-            k0 = keys[keys <= i0].max() if (keys <= i0).any() else keys[0]
-            k1 = keys[keys > k0].min() if (keys > k0).any() else k0
-            u = 0.0 if k1 == k0 else (x - k0) / (k1 - k0)
-            # between cut-out frames take the conservative mask: the moving edge never drags background in
-            a = sm[k0] if u < 0.05 else (sm[k1] if u > 0.95 else np.minimum(sm[k0], sm[k1]))
-            n0, n1 = (sm[k0] > 0.5).sum(), (sm[k1] > 0.5).sum()
-            if (a > 0.5).sum() < 0.85 * max(1, min(n0, n1)):  # fast motion: masks disagree -> nearest real mask
-                a = sm[k0] if u < 0.5 else sm[k1]
-            rgb, a = refine_edge(src[int(round(x))], a)
+            i1 = min(n_src - 1, i0 + 1)
+            f = float(x - i0) if i1 != i0 else 0.0
+            p0, a0 = layer(i0)
+            pm, a = p0, a0
+            if f > 0.02:
+                p1, a1 = layer(i1)
+                m0, m1 = a0 > 0.5, a1 > 0.5
+                iou = (m0 & m1).sum() / max(1, (m0 | m1).sum())
+                if iou > 0.93:  # outlines agree: blending smooths the speed without a double image
+                    pm = (1 - f) * p0 + f * p1
+                    a = (1 - f) * a0 + f * a1
+                elif f >= 0.5:  # fast motion: a blend would ghost -> nearest real frame
+                    pm, a = p1, a1
+            rgb = np.clip(pm / np.maximum(a, 1e-4)[..., None], 0, 255).astype(np.uint8)
             g = Image.fromarray(rgb).convert("RGBA")
             g.putalpha(Image.fromarray(np.clip(a * 255, 0, 255).astype(np.uint8)))
             if volume > 0:
@@ -384,12 +470,11 @@ def render_turn(path: Path, rep: dict, out_dir: Path, bg: str = "white", loops: 
             gw, gh = int(g.width * scale), int(g.height * scale)
             g = g.resize((gw, gh), Image.LANCZOS)
             frame = base.copy()
-            ox = int(W / 2 - cx_s[oi] * scale)
-            oy = int(H * 0.17 - tops * scale)
-            bob = int(8 * math.sin(2 * math.pi * (frames_written / FPS) / 2.6))
-            bb = boxes[k0]
-            G._ground_shadow(frame, ox + bb[0] * scale, ox + bb[2] * scale, oy + bb[3] * scale + bob, 0, 0.2)
-            frame.alpha_composite(g, (ox, oy + bob))
+            bob = 6 * math.sin(2 * math.pi * (frames_written / FPS) / 3.0)
+            ox = int(round(W / 2 - ax_s[oi] * scale))
+            oy = int(round(H * 0.17 - ay_s[oi] * scale + bob))
+            G._ground_shadow(frame, ox + bl[oi] * scale, ox + br[oi] * scale, oy + bb_[oi] * scale, 0, 0.2)
+            frame.alpha_composite(g, (ox, oy))
             arr = np.array(frame.convert("RGB"))
             if loop == 0 and oi < max(3, xf):
                 first_frames.append(arr)

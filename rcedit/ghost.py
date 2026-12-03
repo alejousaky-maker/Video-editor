@@ -72,7 +72,7 @@ def _protruding(comp_mask: np.ndarray, a: np.ndarray, ndimage) -> float:
     return float((a[ring] < 0.5).mean()) if ring.any() else 0.0
 
 
-def remove_hands(rgb: np.ndarray, a: np.ndarray, hanger: bool = True) -> np.ndarray:
+def remove_hands(rgb: np.ndarray, a: np.ndarray, hanger: bool = True, _second: bool = False) -> np.ndarray:
     """Drop hands/arms holding the garment and a visible clothes hanger.
     Hands: skin-coloured regions that reach the frame edge, or that protrude from the outline.
     Hanger: small light, colourless regions sticking out above the shoulders.
@@ -108,9 +108,9 @@ def remove_hands(rgb: np.ndarray, a: np.ndarray, hanger: bool = True) -> np.ndar
         y0, y1 = ys.min(), ys.max()
         r, g, b = [rgb[..., i].astype(np.float32) for i in range(3)]
         mx, mn = np.maximum(np.maximum(r, g), b), np.minimum(np.minimum(r, g), b)
-        light_neutral = (mx > 150) & ((mx - mn) < 0.18 * mx) & fg
+        light_neutral = (mx > 95) & ((mx - mn) < 0.18 * mx) & fg  # white or shadowed-grey plastic
         top = np.zeros_like(fg)
-        top[y0: y0 + int(0.22 * (y1 - y0))] = True
+        top[y0: y0 + int(0.18 * (y1 - y0))] = True
         lab, n = ndimage.label(light_neutral & top)
         for i in range(1, n + 1):
             comp = lab == i
@@ -132,15 +132,32 @@ def remove_hands(rgb: np.ndarray, a: np.ndarray, hanger: bool = True) -> np.ndar
         dmin = np.min(np.linalg.norm(lab_img[..., None, :] - pal[None, None], axis=-1), axis=-1)
         far = np.kron(dmin > 28, np.ones((small, small), bool))[:h, :w] & fg
         lab2, n2 = ndimage.label(ndimage.binary_opening(far, iterations=2))
+        # background palette sampled just outside the garment (what shows through gaps)
+        ring = ndimage.binary_dilation(fg, iterations=max(8, int(0.03 * min(h, w)))) & ~ndimage.binary_dilation(fg, iterations=3)
+        bgpx = rgb[ring & (a < 0.1)]
+        bgpal = np.array([c["lab"] for c in kmeans_colors(bgpx, k=5)]) if len(bgpx) > 200 else None
         for i in range(1, n2 + 1):
             comp = lab2 == i
             sz = int(comp.sum())
-            if 0.001 * area < sz <= 0.15 * area and _protruding(comp, a, ndimage) > 0.30:
-                kill |= comp
+            if not (0.001 * area < sz <= 0.15 * area):
+                continue
+            prot = _protruding(comp, a, ndimage)
+            if prot > 0.30:
+                kill |= comp  # sticks out of the outline
+            elif prot > 0.06 and bgpal is not None:
+                # opens onto the background AND looks like it: background seen through a gap (e.g. between
+                # sleeve and body). Logos/prints sit fully inside the garment (prot ~0) and are never touched.
+                mean_lab = srgb_to_lab(rgb[comp].mean(0))
+                if np.linalg.norm(bgpal - mean_lab, axis=1).min() < 14:
+                    kill |= comp
     if not kill.any():
         return a
     kill = ndimage.binary_dilation(kill, iterations=max(2, int(0.006 * min(h, w))))
     out = np.where(kill, 0.0, a)
+    if not _second:
+        # what counts as "the top of the garment" changes once an arm above the collar is gone:
+        # run once more on the cleaned matte so the hanger/foreign checks use the garment's real outline
+        out = remove_hands(rgb, out, hanger, _second=True)
     # smooth the new outline where something was removed (no torn edges), leave the rest untouched
     zone = ndimage.binary_dilation(kill, iterations=max(6, int(0.02 * min(h, w))))
     r = max(2, int(0.006 * min(h, w)))
