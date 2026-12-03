@@ -209,6 +209,7 @@ def cutout(path: str | Path, max_side: int = 1800, remove_hanger: bool = True, m
     a = _largest_component(a)
     if remove_hanger:
         a = _remove_hanger(a)
+        a = remove_hands(np.array(im), a)  # hands, visible hanger, helper's sleeve
     m = a > 0.5
     edges = {"top": m[0].mean(), "bottom": m[-1].mean(), "left": m[:, 0].mean(), "right": m[:, -1].mean()}
     cut = [k for k, v in edges.items() if v > 0.03 and k != "top"]
@@ -488,7 +489,8 @@ def make_ghost(front: Path, back: Path | None, out_dir: Path, motion: str = "aut
         bs = add_volume(bc, volume, neck * 0.6)  # the back neckline sits higher: lighter cavity
     if motion == "auto":
         motion = "turntable" if back else "sway"
-    stem = front.stem.replace("_front", "").replace("-front", "")
+    import re as _re
+    stem = _re.sub(r"^(hero_|product_)+", "", front.stem).replace("_front", "").replace("-front", "")
     files = stills(fs, out_dir, stem)
     if bs is not None:
         files += stills(bs, out_dir, stem + "_back")[1:2]
