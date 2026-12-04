@@ -67,3 +67,12 @@ turn through the other real side → same front photo, so it loops perfectly.
 Colours: `--tone video` (default) matches the photos to the unedited video (truer product colour, e.g. when the
 photos were edited dark); `--tone photo` keeps the photos' grade and matches the video to them.
 Without photos: `--style turntable` holds on the cleanest video frames; `--style loop` is the continuous turn.
+
+## Video only → the preferred original look (`--style flip`)
+When the user sends just a turning video (no photos): `./rc ghost-video turn.mov --style flip` scans the video,
+separates front/back by the side views (faces alternate at every side view — never by appearance, since many
+garments print the same text on both sides), picks the cleanest frame of each face (wide, no hand over the fabric,
+fully inside the video frame, sharp, smooth outline), cuts both out at full resolution (BiRefNet, hanger kept,
+hands removed) and renders the photo turntable. ALWAYS open `<name>_faces.jpg`: if a face is wrong, at an angle,
+or touches the frame edge, re-run with `--front-time T --back-time T` (pick times from a contact sheet), or
+`--front-face b` to swap.

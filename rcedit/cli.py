@@ -341,6 +341,8 @@ def cmd_ghost_video(args) -> int:
                                        "style": args.style, "hold": args.hold, "turn": args.turn,
                                        "photo_front": args.front_photo, "photo_back": args.back_photo,
                                        "tone": args.tone, "remove_hanger": args.remove_hanger,
+                                       "front": args.front_face if args.style == "flip" else None,
+                                       "front_time": args.front_time, "back_time": args.back_time,
                                        "retime": None if args.retime == "auto" else args.retime == "on"}
     r = make_turn(v, out, args.analyze_only, **kw)
     print(json.dumps(r, indent=2, ensure_ascii=False))
@@ -412,7 +414,11 @@ def main(argv=None) -> int:
     gv.add_argument("--loops", type=int, default=2)
     gv.add_argument("--model", default="birefnet-general-lite",
                     help="birefnet-general-lite (default, ~13 s/frame on CPU, keeps sleeves on busy backgrounds) | isnet-general-use")
-    gv.add_argument("--style", default="turntable", choices=["turntable", "loop"],
+    gv.add_argument("--front-time", dest="front_time", type=float, help="flip style: use the frame at this time as the front")
+    gv.add_argument("--back-time", dest="back_time", type=float, help="flip style: use the frame at this time as the back")
+    gv.add_argument("--front-face", dest="front_face", default="a", choices=["a", "b"],
+                    help="flip style: which detected face is the front (see the faces sheet)")
+    gv.add_argument("--style", default="turntable", choices=["flip", "turntable", "loop"],
                     help="turntable: front hold -> turn -> back hold -> turn -> front (default); loop: continuous turn")
     gv.add_argument("--hold", type=float, default=1.2, help="seconds on the front/back views (turntable)")
     gv.add_argument("--front-photo", dest="front_photo", help="photo of the front (or its ./rc ghost PNG) for the front hold")

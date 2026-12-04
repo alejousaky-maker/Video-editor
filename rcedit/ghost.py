@@ -57,12 +57,15 @@ def _classical_alpha(im: Image.Image) -> np.ndarray:
 
 
 def skin_mask(rgb: np.ndarray) -> np.ndarray:
-    """Skin-coloured pixels (YCrCb box, robust across skin tones under normal light)."""
+    """Skin-coloured pixels: YCrCb box (robust across skin tones) AND an orange hue (≈8–35°). The hue test keeps
+    red/salmon fabrics — whose shaded edges fall inside the YCrCb box — from being mistaken for an arm."""
     r, g, b = [rgb[..., i].astype(np.float32) for i in range(3)]
     y = 0.299 * r + 0.587 * g + 0.114 * b
     cr = (r - y) * 0.713 + 128
     cb = (b - y) * 0.564 + 128
-    return (cr > 135) & (cr < 175) & (cb > 80) & (cb < 128) & (y > 50)
+    mx, mn = np.maximum(np.maximum(r, g), b), np.minimum(np.minimum(r, g), b)
+    hue = np.where(mx == r, 60 * ((g - b) / np.maximum(mx - mn, 1e-3)), 0)  # only the red-sector hue matters
+    return (cr > 135) & (cr < 175) & (cb > 80) & (cb < 128) & (y > 50) & (hue > 8) & (hue < 35) & (mx == r)
 
 
 def _protruding(comp_mask: np.ndarray, a: np.ndarray, ndimage) -> float:
@@ -160,9 +163,11 @@ def remove_hands(rgb: np.ndarray, a: np.ndarray, hanger: bool = False, _second: 
             if not (0.001 * area < sz <= 0.15 * area):
                 continue
             prot = _protruding(comp, a, ndimage)
-            if prot > 0.30:
-                kill |= comp  # sticks out of the outline
+            if prot > 0.30 and (comp & border).any():
+                kill |= comp  # sticks out of the outline AND enters from the frame edge (a helper's sleeve)
             elif prot > 0.06 and bgpal is not None:
+                # NOTE: a differently coloured region on the outline alone is NOT enough — garments have
+                # piping, stripes and trims there. It must look like the background seen through a gap.
                 # opens onto the background AND looks like it: background seen through a gap (e.g. between
                 # sleeve and body). Logos/prints sit fully inside the garment (prot ~0) and are never touched.
                 mean_lab = srgb_to_lab(rgb[comp].mean(0))

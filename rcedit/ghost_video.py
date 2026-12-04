@@ -534,6 +534,10 @@ def make_turn(path: Path, out_dir: Path, analyze_only: bool = False, **kw) -> di
     if not rep["usable"]:
         log("analysis says the footage is weak — rendering anyway, see advice")
     style = kw.pop("style", "turntable")
+    if style == "flip":
+        kw = {k: v for k, v in kw.items() if k in ("bg", "front", "remove_hanger", "front_time", "back_time")}
+        res["render"] = render_flip(path, rep, out_dir, **kw)
+        return res
     if style == "turntable" and kw.get("photo_front") and kw.get("photo_back"):
         kw = {k: v for k, v in kw.items() if k in ("bg", "model", "volume", "hold", "turn", "photo_front",
                                                   "photo_back", "tone", "remove_hanger")}
@@ -1004,3 +1008,114 @@ def render_spin(path: Path, rep: dict, out_dir: Path, photo_front: Path, photo_b
                     f"fps={10 / (len(plan) / FPS):.4f},scale=216:-2,tile=10x1", "-frames:v", "1", str(sheet)])
     return {"video": str(out), "seconds": round(len(plan) / FPS, 2), "direction": direction, "tone": tone,
             "video_reference_frames": [round(P["s_t"] + x / FPS, 2) for x in (fa, fb, fc)], "sheet": str(sheet)}
+
+
+# ------------------------------------------------------------------ flip: best front/back frames -> photo turntable
+def pick_faces(path: Path, rep: dict, out_dir: Path, fps: float = 10.0,
+               times: tuple | None = None) -> dict:
+    """Find the cleanest frame of each face (front/back) in a turning video. Faces are separated by the side
+    views (silhouette width dips); within each face the frame that is wide, has nothing removed (no hand over
+    the fabric), sits inside the video frame, is sharp and has a smooth outline wins."""
+    from scipy import ndimage
+    info = probe(str(path))
+    if times:  # chosen by hand (--front-time/--back-time): skip the scan
+        out_dir.mkdir(parents=True, exist_ok=True)
+        files = {}
+        for key, t in zip(("a", "b"), times):
+            f = out_dir / f"{path.stem}_face_{key}_{t:.2f}s.png"
+            subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", f"{t:.3f}", "-i", str(path), "-frames:v", "1",
+                            str(f)], check=True)
+            files[key] = f
+        return {"face_a": str(files["a"]), "face_a_time": times[0], "face_b": str(files["b"]),
+                "face_b_time": times[1], "side_views": [], "sheet": ""}
+    w = 540
+    h = int(round(w * info["height"] / info["width"] / 2)) * 2
+    frames = read_frames(str(path), fps, w, h, 0.0, info["duration"] - 0.3)
+    n = len(frames)
+    log(f"scanning {n} frames for the cleanest front and back ...")
+    stats = []
+    for i, fr in enumerate(frames):
+        raw = G._rembg_alpha(Image.fromarray(fr), "isnet-general-use")
+        a = G.remove_hands(fr, raw)
+        m = a > 0.5
+        if m.sum() < 0.02 * m.size:
+            stats.append(None)
+            continue
+        ys, xs = np.where(m)
+        kept = float(m.sum()) / max(1.0, float((raw > 0.5).sum()))
+        edge = bool(m[:, :2].any() or m[:, -2:].any() or m[-2:].any())
+        r = max(3, int(0.012 * max(m.shape)))
+        closed = ndimage.binary_closing(np.pad(m, r), iterations=r)[r:-r, r:-r]
+        smooth = float(m.sum()) / max(1.0, float(closed.sum()))
+        g = fr.astype(np.float32).mean(-1)
+        lap = np.abs(4 * g[1:-1, 1:-1] - g[:-2, 1:-1] - g[2:, 1:-1] - g[1:-1, :-2] - g[1:-1, 2:])
+        sharp = float(lap[m[1:-1, 1:-1]].mean())
+        small = np.array(Image.fromarray((fr * m[..., None]).astype(np.uint8)).resize((48, 80)), np.float32)
+        stats.append({"i": i, "t": i / fps, "width": (xs.max() - xs.min()) / w, "kept": kept, "edge": edge,
+                      "smooth": smooth, "sharp": sharp, "desc": small})
+        if i % 30 == 0:
+            log(f"  {i}/{n}")
+    valid = [s for s in stats if s]
+    wid = np.array([s["width"] if s else 0 for s in stats])
+    ws = np.convolve(np.pad(wid, 2, mode="edge"), np.ones(5) / 5, mode="valid")
+    # side views: local minima well below the neighbouring maxima
+    dips = [i for i in range(1, n - 1) if ws[i] <= ws[i - 1] and ws[i] < ws[i + 1]
+            and ws[i] < 0.75 * ws[max(0, i - int(fps)): i + int(fps) + 1].max()]
+    bounds = [0] + dips + [n]
+    segs = [(a, b) for a, b in zip(bounds[:-1], bounds[1:]) if b - a >= 3]
+
+    def best_in(a, b):
+        cand = [s for s in stats[a:b] if s and s["width"] >= 0.85 * max(x["width"] for x in stats[a:b] if x)]
+        def score(s):
+            return (30 * (min(s["kept"], 1) - 1) + 40 * (s["smooth"] - 1) - (4 if s["edge"] else 0)
+                    + s["width"] / wid.max() + 0.02 * s["sharp"])
+        return max(cand, key=score) if cand else None
+
+    reps = [(si, best_in(a, b)) for si, (a, b) in enumerate(segs)]
+    reps = [(si, r) for si, r in reps if r]
+    if len(reps) < 2:
+        raise EditError("could not find both faces — film at least one full turn")
+    # the face changes at every side view, so segments alternate A, B, A, B... (appearance is NOT reliable:
+    # many garments carry the same print/colour on both sides)
+    face_a = [r for si, r in reps if si % 2 == 0]
+    face_b = [r for si, r in reps if si % 2 == 1]
+    if not face_a or not face_b:
+        raise EditError("could not separate front and back — film at least one full turn")
+
+    def pick(group):
+        return max(group, key=lambda s: 30 * (min(s["kept"], 1) - 1) + 40 * (s["smooth"] - 1)
+                   - (12 if s["edge"] else 0) + s["width"] / wid.max() + 0.02 * s["sharp"])
+    A, B = pick(face_a), pick(face_b)
+    # full-resolution stills of the two chosen frames
+    out_dir.mkdir(parents=True, exist_ok=True)
+    files = {}
+    for key, s in (("a", A), ("b", B)):
+        f = out_dir / f"{path.stem}_face_{key}_{s['t']:.2f}s.png"
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", f"{s['t']:.3f}", "-i", str(path), "-frames:v", "1",
+                        str(f)], check=True)
+        files[key] = f
+    sheet = out_dir / f"{path.stem}_faces.jpg"
+    ims = [Image.open(files[k]).convert("RGB") for k in ("a", "b")]
+    ims = [im.resize((int(im.width * 640 / im.height), 640)) for im in ims]
+    sh = Image.new("RGB", (sum(im.width for im in ims) + 10, 640), (20, 20, 20))
+    sh.paste(ims[0], (0, 0))
+    sh.paste(ims[1], (ims[0].width + 10, 0))
+    sh.save(sheet, quality=88)
+    return {"face_a": str(files["a"]), "face_a_time": round(A["t"], 2), "face_b": str(files["b"]),
+            "face_b_time": round(B["t"], 2), "side_views": [round(i / fps, 2) for i in dips], "sheet": str(sheet)}
+
+
+def render_flip(path: Path, rep: dict, out_dir: Path, bg: str = "white", dur: float = 6.0,
+                front: str = "a", fast: bool = False, remove_hanger: bool = not G.KEEP_HANGER,
+                front_time: float | None = None, back_time: float | None = None) -> dict:
+    """The photo-turntable look (front hold -> quick flip -> back hold -> flip -> front) made from the cleanest
+    front and back frames of a turning video. front='a'|'b' chooses which detected face is the front."""
+    times = (front_time, back_time) if front_time is not None and back_time is not None else None
+    faces = pick_faces(path, rep, out_dir, times=times)
+    if times:
+        front = "a"
+    f_png, b_png = (faces["face_a"], faces["face_b"]) if front == "a" else (faces["face_b"], faces["face_a"])
+    r = G.make_ghost(Path(f_png), Path(b_png), out_dir, motion="turntable", dur=dur, bg=bg,
+                     keep_hanger=not remove_hanger, fast=fast)
+    r["faces"] = faces
+    return r
