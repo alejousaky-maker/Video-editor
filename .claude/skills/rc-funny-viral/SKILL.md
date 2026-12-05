@@ -24,7 +24,7 @@ snap zoom with boing on a detail, doodle circles) → cta (red sticker).
 Meme captions: lowercase, conversational, ≤ 7 words. `texts.freeze:` the freeze caption ("*record scratch*",
 "yep. that's me."). Lines in marker: "the jacket:", "the fade?? the buttons??". CTA: "your turn", "go get yours".
 
-## Memes (do this on every funny video — Summer's standing request)
+## Memes (only when the user asks for a funny / meme tone — Summer's standing rule)
 Watch/transcribe the footage, find the 2–4 moments that are actually funny, and drop a meme on each one,
 matched to the situation. Library: `presets/memes.yaml` (situation -> picture treatment + original sound/sting
 + caption). Add to the timeline (or `memes:` in brief.yaml), `t` = output second of the moment:

@@ -10,4 +10,4 @@ machine-applicable into `brand/overrides.yaml`. One-off notes for a single video
   garment's true colour (match edited/dark photos to the unedited video when one exists).
 
 - **No background music** (Summer, Dec 2026): she doesn't like it. Voice + sound effects only, unless she asks for music on a specific video. SFX always under the voice.
-- **Memes in funny videos** (Summer, Dec 2026): on every funny video add memes that match the situation (2–4 per 30 s), each with its sound/music effect — from `presets/memes.yaml` (original sounds, no copyright risk). See `rc-funny-viral`.
+- **Memes only on request** (Summer, Dec 2026): add memes + their sound/music effects ONLY when she asks for that tone (e.g. "funny", "with memes"). Otherwise keep her approved intro style: animated text, light funny SFX, no memes, no background music. Library: `presets/memes.yaml`, see `rc-funny-viral`.
