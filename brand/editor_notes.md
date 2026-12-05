@@ -9,4 +9,4 @@ machine-applicable into `brand/overrides.yaml`. One-off notes for a single video
 - 2026-12-03 — Preferred product spin: the photo turntable (front/back photos, quick flip, no side views), in the
   garment's true colour (match edited/dark photos to the unedited video when one exists).
 
-- **Videos where someone talks (talking head / intro):** music strictly in the background. Bed at about -21 dB (≈9 dB below the voice before ducking) and ducked under speech; the voice always comes first. (Summer, intro Republic Clothes)
+- **No background music** (Summer, Dec 2026): she doesn't like it. Voice + sound effects only, unless she asks for music on a specific video. SFX always under the voice.

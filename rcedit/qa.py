@@ -235,8 +235,9 @@ def report_md(rep: dict, tl: dict) -> str:
     L = [f"# Quality-control report — {rep['video']}", "",
          f"**Result: {'PASS' if rep['pass'] else 'FAIL'}** — {rep['errors']} error(s), {rep['warnings']} warning(s)  ",
          f"Style: {tl.get('preset_name')} · Reference: {tl.get('reference') or '—'} · "
-         f"Duration {rep['duration']:.2f}s · {len(tl['shots'])} shots · "
-         f"music {Path(tl['audio']['music']['file']).name} @ {tl['audio']['music'].get('bpm')} BPM", "",
+         f"Duration {rep['duration']:.2f}s · {len(tl['shots'])} shots · " +
+         (f"music {Path(tl['audio']['music']['file']).name} @ {tl['audio']['music'].get('bpm')} BPM"
+          if (tl.get("audio") or {}).get("music") else "no music (voice + SFX)"), "",
          "| Check | Result | Detail |", "|---|---|---|"]
     for c in rep["checks"]:
         icon = "PASS" if c["pass"] else ("FAIL" if c["severity"] == "error" else "WARN")
