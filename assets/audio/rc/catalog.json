@@ -162,5 +162,101 @@
       "generated": true,
       "style": "house"
     }
+  },
+  "meme_sfx": {
+    "heavy-boom": {
+      "file": "audio/rc/sfx/heavy-boom.wav",
+      "use": "dramatic realisation / zoom on a face (vine-boom style, original)"
+    },
+    "dramatic-sting": {
+      "file": "audio/rc/sfx/dramatic-sting.wav",
+      "use": "'dun dun DUNNN' plot twist / shocking reveal"
+    },
+    "sad-trombone": {
+      "file": "audio/rc/sfx/sad-trombone.wav",
+      "use": "fail, disappointment, 'it didn't fit'"
+    },
+    "wrong-buzzer": {
+      "file": "audio/rc/sfx/wrong-buzzer.wav",
+      "use": "wrong choice, 'expectation' side, rejected option"
+    },
+    "correct-ding": {
+      "file": "audio/rc/sfx/correct-ding.wav",
+      "use": "right choice, approved, 'reality' wins"
+    },
+    "air-horn": {
+      "file": "audio/rc/sfx/air-horn.wav",
+      "use": "hype, let's go, the drop is live"
+    },
+    "crickets": {
+      "file": "audio/rc/sfx/crickets.wav",
+      "use": "awkward silence, nobody: / no reply"
+    },
+    "slide-whistle-up": {
+      "file": "audio/rc/sfx/slide-whistle-up.wav",
+      "use": "something goes up / jump / surprise"
+    },
+    "slide-whistle-down": {
+      "file": "audio/rc/sfx/slide-whistle-down.wav",
+      "use": "falls, flops, goes down"
+    },
+    "sparkle": {
+      "file": "audio/rc/sfx/sparkle.wav",
+      "use": "the find, glow-up, shiny new piece"
+    },
+    "suspense-riser": {
+      "file": "audio/rc/sfx/suspense-riser.wav",
+      "use": "build-up before a reveal"
+    },
+    "bonk": {
+      "file": "audio/rc/sfx/bonk.wav",
+      "use": "dumb mistake, self-own"
+    },
+    "rimshot": {
+      "file": "audio/rc/sfx/rimshot.wav",
+      "use": "bad pun / joke button (ba-dum-tss)"
+    },
+    "angel-choir": {
+      "file": "audio/rc/sfx/angel-choir.wav",
+      "use": "holy grail find, perfect fit, heavenly moment"
+    },
+    "drum-roll": {
+      "file": "audio/rc/sfx/drum-roll.wav",
+      "use": "drum roll ... reveal"
+    },
+    "glass-shatter": {
+      "file": "audio/rc/sfx/glass-shatter.wav",
+      "use": "dreams shattered, price shock, broken expectations"
+    },
+    "whip-zoom": {
+      "file": "audio/rc/sfx/whip-zoom.wav",
+      "use": "snap zoom swoosh"
+    }
+  },
+  "meme_music": {
+    "sneaky-pizz": {
+      "file": "audio/rc/meme/sneaky-pizz.wav",
+      "use": "sneaking, buying 'just one more', hiding the haul (4 s)"
+    },
+    "sad-violin": {
+      "file": "audio/rc/meme/sad-violin.wav",
+      "use": "tiny violin: sold out, missed it, it doesn't fit (4.5 s)"
+    },
+    "victory-fanfare": {
+      "file": "audio/rc/meme/victory-fanfare.wav",
+      "use": "win: nailed it, perfect find, fit check passed (2.5 s)"
+    },
+    "epic-hit": {
+      "file": "audio/rc/meme/epic-hit.wav",
+      "use": "overly dramatic about something tiny (3 s)"
+    },
+    "awkward-elevator": {
+      "file": "audio/rc/meme/awkward-elevator.wav",
+      "use": "waiting, meanwhile..., awkward pause (5 s)"
+    },
+    "boss-music": {
+      "file": "audio/rc/meme/boss-music.wav",
+      "use": "final boss: the price tag, the last one in your size (4 s)"
+    }
   }
 }

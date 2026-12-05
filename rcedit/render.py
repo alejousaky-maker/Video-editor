@@ -368,7 +368,7 @@ def build_mix(tl: dict, work: Path, total: float) -> Path:
         chain = (f"[{idx}:a]aresample={SR},aformat=channel_layouts=stereo,volume={mus.get('gain_db', -4)}dB,"
                  f"afade=t=in:d={mus.get('fade_in', 0.02)},afade=t=out:st={max(0, total - fade_out):.3f}:d={fade_out}")
         # music cuts (tape-stop gags): mute ranges
-        for a, b in mus.get("mute", []):
+        for a, b, *_ in mus.get("mute", []):
             chain += f",volume=enable='between(t,{a:.3f},{b:.3f})':volume=0"
         chains.append(chain + "[mus]")
         music_label = "[mus]"
@@ -499,6 +499,8 @@ def fix_text_contrast(overlays: list, base: Path) -> None:
 
 def render_timeline(tl: dict, out: Path, work: Path, jobs: int = 4) -> Path:
     work.mkdir(parents=True, exist_ok=True)
+    from .memes import expand as expand_memes
+    expand_memes(tl)  # meme entries -> shot splits, looks, SFX/stings, captions (no-op when already expanded)
     shots = tl["shots"]
     total = sum(s["dur"] for s in shots)
     n_total = sum(max(1, round(s["dur"] * FPS)) for s in shots)

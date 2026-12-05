@@ -142,3 +142,30 @@ def test_turn_analyzer_end_to_end(tmp_path):
     assert 3.5 < spin["loop"]["length"] < 6.5
     swing = analyze_turn(turn_video(tmp_path / "swing.mp4", "swing"), tmp_path / "b")
     assert swing["motion"] == "swing" and abs(swing["loop"]["length"] - 3.4) < 0.25
+
+
+def test_memes_expand_split_and_product_truth():
+    from rcedit import memes as M
+    tl = {"shots": [
+        {"id": "s00", "kind": "video", "src": "a.mp4", "start": 0.0, "dur": 4.0, "in": 1.0, "role": "talk",
+         "keep_audio": True},
+        {"id": "s01", "kind": "video", "src": "p.mp4", "start": 4.0, "dur": 2.0, "in": 0.0, "role": "product",
+         "product_true": True}],
+        "overlays": [{"type": "text", "style": "caption", "text": "hi there", "start": 4.0, "dur": 1.5,
+                      "xy": [0.5, 0.15]}],
+        "audio": {"music": None, "sfx": []},
+        "memes": [{"id": "fail", "t": 1.0}, {"id": "holy-grail", "t": 4.2}]}
+    assert M.expand(tl) == 2
+    talk = [s for s in tl["shots"] if s["role"] == "talk"]
+    assert len(talk) == 3 and abs(sum(s["dur"] for s in talk) - 4.0) < 1e-3
+    mid = talk[1]
+    assert "hue=s=0" in mid["grade_extra"] and abs(mid["in"] - 2.0) < 1e-3  # source in-point follows the split
+    prod = [s for s in tl["shots"] if s["role"] == "product"]
+    assert all("grade_extra" not in s and s.get("punch", 1.0) == 1.0 for s in prod)  # product truth
+    names = {x["name"] for x in tl["audio"]["sfx"]}
+    assert {"sad-trombone", "angel-choir"} <= names
+    cap = next(o for o in tl["overlays"] if o.get("style") == "caption")
+    assert cap["dur"] < 0.3  # caption stepped aside for the meme caption
+    assert M.expand(tl) == 0  # idempotent
+    M.strip(tl)
+    assert not any("meme" in x for x in tl["audio"]["sfx"]) and cap["dur"] == 1.5

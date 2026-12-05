@@ -321,6 +321,18 @@ def build_assets(force: bool = False) -> dict:
         if force or not p.exists():
             write_wav(p, fn(rng))
         cat["sfx"][name] = {"file": str(p.relative_to(ASSETS)), "use": use}
+    import zlib
+
+    from .meme_sfx import MEME_MUSIC, MEME_SFX  # original meme sounds + stings (no meme recordings)
+    cat["meme_sfx"], cat["meme_music"] = {}, {}
+    for group, table, sub in (("meme_sfx", MEME_SFX, "sfx"), ("meme_music", MEME_MUSIC, "meme")):
+        for name, (fn, use) in table.items():
+            p = OUT / sub / f"{name}.wav"
+            if force or not p.exists():
+                x = fn(np.random.default_rng(zlib.crc32(name.encode())))
+                rms = float(np.sqrt((x ** 2).mean())) or 1.0  # equal loudness (~-16 dBFS RMS), peak-safe
+                write_wav(p, x * min(0.89 / (np.abs(x).max() or 1), 10 ** (-16 / 20) / rms))
+            cat[group][name] = {"file": str(p.relative_to(ASSETS)), "use": use}
     for name, fn in (("vinyl-crackle", vinyl_crackle), ("tape-hiss", tape_hiss)):
         p = OUT / "beds" / f"{name}.wav"
         if force or not p.exists():

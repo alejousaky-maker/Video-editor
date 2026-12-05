@@ -1,0 +1,203 @@
+# Republic Clothes meme library: situation -> meme treatment.
+# Every sound here is ORIGINAL (rcedit/meme_sfx.py, CC0) and every visual is built from our own footage + type,
+# so nothing can be muted or claimed. We recreate the joke structure, never the copyrighted clip/song.
+#
+# Use in a timeline:   "memes": [{"id": "fail", "t": 12.4}, {"id": "holy-grail", "t": 20.1, "text": "THE ONE."}]
+#   t     = output seconds where the reacted-to moment happens (the word/face/reveal)
+#   dur   = optional, overrides the default length
+#   text  = optional, overrides the default caption ("" = no text)
+#   xy    = optional text position (default top band)
+# Brief (./rc make): same list under `memes:` in brief.yaml.
+#
+# Fields: when (situations it fits), sfx (one-shot at t), sting (meme music, starts at t), dur,
+#         look (picture change for that window, NEVER applied to product shots), zoom (punch-in), shake,
+#         freeze (freeze-frame the window, source sound muted), flash, text {txt, style, anim}, mute_music.
+# Rules: max 1 meme per 4 s, max ~4 per 30 s. Stings/SFX stay under the voice (gain_db below).
+
+dramatic-zoom:
+  when: [sudden realisation, side-eye, "wait...", shocked face, someone notices the price/flaw/brand]
+  sfx: heavy-boom
+  dur: 1.1
+  zoom: 1.35
+  shake: 4
+  look: mono_contrast
+  text: {txt: "", style: meme, anim: slam}
+
+plot-twist:
+  when: [unexpected reveal, "it was the thrift store all along", the jacket is actually rare]
+  sfx: dramatic-sting
+  dur: 1.6
+  zoom: 1.15
+  look: red_alert
+  flash: true
+  text: {txt: "PLOT TWIST", style: stamp, anim: slam}
+
+fail:
+  when: [it doesn't fit, sold out, spilled coffee on it, wrong size, a mistake]
+  sfx: sad-trombone
+  dur: 2.2
+  look: mono
+  text: {txt: "fail.", style: meme, anim: wobble}
+
+tiny-violin:
+  when: [missed the drop, last one gone, "it was my size", sad moment told dramatically]
+  sting: sad-violin
+  dur: 3.2
+  look: mono_soft
+  zoom: 1.08
+  text: {txt: "*tiny violin plays*", style: marker, anim: fade}
+  mute_music: true
+
+win:
+  when: [nailed it, perfect fit, sold in minutes, fit check passed, deal of the year]
+  sting: victory-fanfare
+  sfx: sparkle
+  dur: 2.0
+  flash: true
+  look: pop
+  text: {txt: "NAILED IT", style: sticker_red, anim: pop}
+
+holy-grail:
+  when: [the find, rare piece, perfect vintage tag, "found it", glow-up reveal]
+  sfx: angel-choir
+  dur: 2.4
+  look: glow
+  zoom: 1.08
+  text: {txt: "THE HOLY GRAIL", style: shrikhand, anim: pop}
+
+awkward:
+  when: [awkward silence, no reply, nobody asked, joke falls flat, staring at camera]
+  sfx: crickets
+  dur: 2.2
+  freeze: false
+  text: {txt: "...", style: meme, anim: type}
+
+awkward-wait:
+  when: [waiting for the delivery, meanwhile..., loading, the queue]
+  sting: awkward-elevator
+  dur: 3.0
+  text: {txt: "meanwhile...", style: vhs_osd, anim: flicker}
+  mute_music: true
+
+sneaky:
+  when: [buying "just one more", sneaking the haul in, "I'm only looking", hiding bags]
+  sting: sneaky-pizz
+  dur: 3.6
+  text: {txt: "me 'just looking':", style: meme, anim: pop}
+  mute_music: true
+
+record-scratch:
+  when: ["yep, that's me", rewind to how we got here, freeze-frame narration]
+  sfx: record-scratch
+  dur: 1.6
+  freeze: true
+  text: {txt: "*record scratch* yep. that's me.", style: meme, anim: pop}
+  mute_music: true
+
+expectation:
+  when: [expectation side of expectation-vs-reality, the rejected option]
+  sfx: wrong-buzzer
+  dur: 1.4
+  look: mono
+  text: {txt: "EXPECTATION", style: label_tape, anim: type}
+
+reality:
+  when: [reality side (must flatter the garment), the right option]
+  sfx: correct-ding
+  dur: 1.4
+  flash: true
+  text: {txt: "REALITY", style: sticker_red, anim: pop}
+
+hype:
+  when: [drop is live, let's go, restock, big announcement]
+  sfx: air-horn
+  dur: 1.3
+  shake: 5
+  zoom: 1.12
+  flash: true
+  text: {txt: "LET'S GOOO", style: poster, anim: slam}
+
+overdramatic:
+  when: [treating something tiny like a movie, choosing between two almost identical jackets]
+  sting: epic-hit
+  dur: 2.6
+  zoom: 1.12
+  look: cinema
+  letterbox: true
+  text: {txt: "", style: serif, anim: fade}
+  mute_music: true
+
+final-boss:
+  when: [the price tag, the last one in your size, the queue at the thrift register, the zipper that won't close]
+  sting: boss-music
+  dur: 3.0
+  look: red_alert
+  zoom: 1.1
+  text: {txt: "FINAL BOSS:", style: poster, anim: slam}
+  mute_music: true
+
+bad-pun:
+  when: [pun, dad joke, cheesy line]
+  sfx: rimshot
+  dur: 1.4
+  text: {txt: "", style: meme, anim: pop}
+
+bonk:
+  when: [self-own, dumb mistake, forgot to take the tag off, walked into the rack]
+  sfx: bonk
+  dur: 0.9
+  shake: 6
+  text: {txt: "bonk.", style: meme, anim: slam}
+
+drum-roll:
+  when: [before a reveal, "and the winner is", the price is...]
+  sfx: drum-roll
+  dur: 2.2
+  zoom: 1.06
+  text: {txt: "drum roll please...", style: marker, anim: type}
+
+shattered:
+  when: [dreams shattered, it was fake, the price shock, sold to someone else]
+  sfx: glass-shatter
+  dur: 1.4
+  flash: true
+  look: mono_contrast
+  text: {txt: "my dreams:", style: meme, anim: slam}
+
+boing:
+  when: [silly bounce, jump, something pops up, cute detail]
+  sfx: meme-boing
+  dur: 0.8
+  zoom: 1.12
+  text: {txt: "", style: meme, anim: pop}
+
+going-up:
+  when: [prices going up, jumping, standing up excited]
+  sfx: slide-whistle-up
+  dur: 0.9
+  text: {txt: "", style: meme, anim: pop}
+
+going-down:
+  when: [falling, flopping on the bed, motivation going down]
+  sfx: slide-whistle-down
+  dur: 0.9
+  text: {txt: "", style: meme, anim: pop}
+
+snap-zoom:
+  when: [look at THIS detail, the stitching, the tag]
+  sfx: whip-zoom
+  dur: 1.0
+  zoom: 1.3
+  text: {txt: "", style: marker, anim: pop}
+
+# picture looks used above (ffmpeg filters applied to that window only; never on product shots)
+looks:
+  mono: "hue=s=0"
+  mono_soft: "hue=s=0,eq=brightness=-0.03:contrast=0.92"
+  mono_contrast: "hue=s=0,eq=contrast=1.35"
+  red_alert: "colorbalance=rs=0.28:gs=-0.08:bs=-0.12,eq=contrast=1.12"
+  pop: "eq=saturation=1.3:contrast=1.06"
+  glow: "eq=brightness=0.05:saturation=1.12,unsharp=5:5:-0.6"
+  cinema: "eq=contrast=1.15:saturation=0.85,colorbalance=rs=-0.04:bs=0.06"
+# levels under the voice (dB) — meme sounds are normalised to equal loudness, these keep them tucked under speech
+gain_db: {sfx: -14, sting: -17}

@@ -247,6 +247,9 @@ def cmd_analyze_ref(args) -> int:
 def cmd_render(args) -> int:
     tlp = Path(args.timeline).resolve()
     tl = json.loads(tlp.read_text())
+    if getattr(args, "redo_memes", False):
+        from .memes import strip
+        strip(tl)
     brand_style_overrides(load_brand())
     out_dir = tlp.parent.parent
     work = out_dir / ".work"
@@ -385,6 +388,8 @@ def main(argv=None) -> int:
     r.add_argument("timeline")
     r.add_argument("--out")
     r.add_argument("--jobs", type=int, default=4)
+    r.add_argument("--redo-memes", action="store_true",
+                   help="re-apply the timeline's `memes` list after you edited a meme's time/text")
     r.set_defaults(fn=cmd_render)
     q = sub.add_parser("qa", help="run QC on a rendered video")
     q.add_argument("video")

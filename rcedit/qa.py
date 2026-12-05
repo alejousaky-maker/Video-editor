@@ -36,7 +36,7 @@ def freeze_spans(path: str) -> list:
 
 
 def _overlaps(a, b, spans, tol=0.05):
-    return any(a < y + tol and b > x - tol for x, y in spans)
+    return any(a < s[1] + tol and b > s[0] - tol for s in spans)
 
 
 def run_qa(video: Path, tl: dict, outdir: Path) -> dict:

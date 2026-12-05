@@ -78,6 +78,7 @@ Its MP4 can feed any skill as `hero_product_*` footage.
 `./rc presets` · `./rc doctor` · `./rc setup` · `./rc demo --skill <id> --render`
 Text styles: poster, poster_dark, sticker, sticker_red, vhs_osd, marker, meme, caption, serif, serif_small,
 label_tape, stamp, countdown, price, shrikhand. Anims: slam, pop, slide_up, fade, flicker, wobble, drift, type, none.
+Memes (funny videos): `"memes": [{"id": "fail", "t": 9.8}]` in the timeline, library `presets/memes.yaml`, see `rc-funny-viral`.
 Overlay types: text, hf_title (HyperFrames GSAP), flash, dip, leak, scanlines, letterbox, rec, arrow, circle, logo, image.
 Camera moves (stills): push_in, pull_out, pan_up, pan_down, pan_lr, pan_rl, drift, snap_zoom (+ handheld 0–1).
 Fits: fill (smart crop), contain_blur, contain_paper. Grades: true, warm90s, kodak, faded, camcorder, premium, night, mono (never on product).

@@ -31,7 +31,7 @@ ROLE_TAGS = {
 
 # ------------------------------------------------------------------ presets
 def list_presets() -> list[str]:
-    return sorted(p.stem for p in PRESETS.glob("*.yaml") if p.stem != "music_library")
+    return sorted(p.stem for p in PRESETS.glob("*.yaml") if p.stem not in ("music_library", "memes"))
 
 
 def load_preset(name: str) -> dict:
@@ -624,6 +624,7 @@ def build_timeline(clips: list[dict], preset: dict, brief: dict, work: Path) -> 
         "shots": shots, "overlays": overlays, "look": look,
         "audio": {"music": mus, "sfx": sfx_res}, "loudness": preset.get("loudness", {"lufs": -14.0, "tp": -1.5}),
         "duration": total,
+        "memes": [dict(m) for m in (brief.get("memes") or [])],  # expanded at render (rcedit/memes.py)
     }
     return tl
 
