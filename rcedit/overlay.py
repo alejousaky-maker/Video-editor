@@ -242,6 +242,30 @@ def logo_img(width: int = 300) -> Image.Image | None:
     return None
 
 
+EMOJI_FONT = "/usr/share/fonts/truetype/noto/NotoColorEmoji.ttf"
+
+
+def emoji_img(chars: str, width: int = 220, outline: bool = True) -> Image.Image:
+    """Colour emoji rendered from Noto Color Emoji (bitmap font: drawn at 109 px, then scaled)."""
+    from PIL import ImageFilter
+    f = ImageFont.truetype(EMOJI_FONT, 109)
+    n = max(1, len(chars))
+    im = Image.new("RGBA", (140 * n + 40, 180), (0, 0, 0, 0))
+    ImageDraw.Draw(im).text((20, 20), chars, font=f, embedded_color=True)
+    im = im.crop(im.getbbox() or (0, 0, 1, 1))
+    if outline:  # white sticker border so it reads on any background
+        pad = 10
+        big = Image.new("RGBA", (im.width + 2 * pad, im.height + 2 * pad), (0, 0, 0, 0))
+        big.alpha_composite(im, (pad, pad))
+        a = big.getchannel("A").filter(ImageFilter.MaxFilter(13))
+        border = Image.new("RGBA", big.size, (255, 255, 255, 255))
+        border.putalpha(a)
+        border.alpha_composite(big)
+        im = border
+    r = width / im.width
+    return im.resize((int(width), max(1, int(im.height * r))), Image.LANCZOS)
+
+
 # ---------------------------------------------------------------- animation
 def _ease_out(u):
     return 1 - (1 - u) ** 3
@@ -270,6 +294,8 @@ class Layer:
             self.img = circle_img(spec.get("w", 360), spec.get("h", 260), spec.get("color", "#FFE45C"))
         elif self.kind == "logo":
             self.img = logo_img(spec.get("width", 300))
+        elif self.kind == "emoji":  # reaction emoji sticker (Noto Color Emoji, OFL), e.g. 😂 💀 🤡 👀
+            self.img = emoji_img(spec.get("text", "😂"), spec.get("width", 220), spec.get("outline", True))
         elif self.kind == "image":
             self.img = Image.open(spec["path"]).convert("RGBA")
             if spec.get("width"):
