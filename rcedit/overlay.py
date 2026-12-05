@@ -272,6 +272,9 @@ class Layer:
             self.img = logo_img(spec.get("width", 300))
         elif self.kind == "image":
             self.img = Image.open(spec["path"]).convert("RGBA")
+            if spec.get("width"):
+                r = spec["width"] / self.img.width
+                self.img = self.img.resize((int(spec["width"]), max(1, int(self.img.height * r))), Image.LANCZOS)
         self.box = None
 
     def anchor(self, im: Image.Image) -> tuple[int, int]:

@@ -76,6 +76,8 @@ def render_video_shot(sh: dict, out: Path) -> Path:
     pre = f"setpts=(PTS-STARTPTS)/{speed:.4f},fps={FPS}"
     if sh.get("reverse"):
         pre += ",reverse"
+    if sh.get("hflip"):  # un-mirror front-camera selfie footage (logos/print read the right way)
+        pre += ",hflip"
     if fit == "fill":
         s = cover_scale(w, h) * punch
         sw, shh = _even(w * s), _even(h * s)
@@ -312,12 +314,21 @@ def render_shot(sh: dict, out: Path) -> Path:
 
 # ---------------------------------------------------------------- audio
 def shot_audio(sh: dict, out: Path) -> Path | None:
-    if not (sh.get("keep_audio") and sh.get("kind") == "video" and probe(sh["src"])["has_audio"]):
-        return None
-    speed = float(sh.get("speed", 1.0))
+    """Source audio for a shot. `audio_from: {src, in}` carries another clip's sound under this shot
+    (b-roll / L-cut: the speaker keeps talking while a product cutaway is on screen)."""
+    af_from = sh.get("audio_from")
+    if af_from:
+        src, a_in, speed = af_from["src"], float(af_from.get("in", 0)), 1.0
+        if not probe(src)["has_audio"]:
+            return None
+    else:
+        if not (sh.get("keep_audio") and sh.get("kind") == "video" and probe(sh["src"])["has_audio"]):
+            return None
+        src, a_in, speed = sh["src"], float(sh.get("in", 0)), float(sh.get("speed", 1.0))
     af = f"atempo={speed}" if abs(speed - 1) > 1e-3 and 0.5 <= speed <= 2 else "anull"
-    ffmpeg(["-ss", f"{sh.get('in', 0):.3f}", "-t", f"{sh['dur'] * speed:.3f}", "-i", sh["src"], "-vn",
-            "-af", f"{af},aresample={SR},afade=t=in:d=0.02,afade=t=out:st={max(0, sh['dur'] - 0.03):.3f}:d=0.03,"
+    ffmpeg(["-ss", f"{a_in:.3f}", "-t", f"{sh['dur'] * speed:.3f}", "-i", src, "-vn",
+            "-af", f"{af},aresample={SR}," + ("" if sh.get("audio_seamless") else
+                   f"afade=t=in:d=0.02,afade=t=out:st={max(0, sh['dur'] - 0.03):.3f}:d=0.03,") +
                    f"apad=whole_dur={sh['dur']:.3f},volume={sh.get('audio_gain_db', 0)}dB",
             "-t", f"{sh['dur']:.3f}", "-ac", "2", "-ar", str(SR), str(out)])
     return out

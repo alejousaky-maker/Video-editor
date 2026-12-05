@@ -179,6 +179,14 @@ def export_fcpxml(tl: dict, out: Path) -> Path:
     music = tl.get("audio", {}).get("music") or {}
     mus_id = asset_for(music["file"], "audio") if music.get("file") else None
     for i, s in enumerate(tl["shots"]):
+        if s["kind"] not in ("video", "image") or not s.get("src"):  # colour card -> gap (titles live in markers)
+            gm = "".join(f'<marker start="{_rt(max(0, o["start"] - t))}" duration="{_rt(1 / FPS)}" '
+                         f'value="{html.escape("TEXT: " + str(o.get("text", o["type"])))}"/>'
+                         for o in tl.get("overlays", []) if o["type"] == "text" and t <= o["start"] < t + s["dur"])
+            spine.append(f'<gap offset="{_rt(t)}" name="{html.escape(s["id"])} {s.get("color", "colour card")}" '
+                         f'start="0s" duration="{_rt(s["dur"])}">{gm}</gap>')
+            t += s["dur"]
+            continue
         aid = asset_for(s["src"], s["kind"])
         name = html.escape(f"{s['id']} {s.get('section', '')}/{s.get('role', '')}")
         markers = "".join(
@@ -230,8 +238,11 @@ def export_edl(tl: dict, out: Path) -> Path:
     for i, s in enumerate(tl["shots"], 1):
         src_in = s.get("in", 0) if s["kind"] == "video" else 0
         src_out = src_in + s["dur"] * s.get("speed", 1)
-        L.append(f"{i:03d}  AX       V     C        {tc(src_in)} {tc(src_out)} {tc(t)} {tc(t + s['dur'])}")
-        L.append(f"* FROM CLIP NAME: {Path(s['src']).name}")
+        reel = "AX" if s.get("src") else "BL"
+        L.append(f"{i:03d}  {reel}       V     C        {tc(src_in)} {tc(src_out)} {tc(t)} {tc(t + s['dur'])}")
+        L.append(f"* FROM CLIP NAME: {Path(s['src']).name if s.get('src') else 'colour card ' + s.get('color', '')}")
+        if s.get("hflip"):
+            L.append("* EFFECT: horizontal flip (un-mirrored front camera)")
         t += s["dur"]
     out.write_text("\n".join(L) + "\n")
     return out
