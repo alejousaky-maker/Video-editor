@@ -11,3 +11,4 @@ machine-applicable into `brand/overrides.yaml`. One-off notes for a single video
 
 - **No background music** (Summer, Dec 2026): she doesn't like it. Voice + sound effects only, unless she asks for music on a specific video. SFX always under the voice.
 - **Memes only on request** (Summer, Dec 2026): add memes + their sound/music effects ONLY when she asks for that tone (e.g. "funny", "with memes"). Otherwise keep her approved intro style: animated text, light funny SFX, no memes, no background music. Library: `presets/memes.yaml`, see `rc-funny-viral`.
+- 2026-12-07 — **Natural colours, no pale look** (Summer): iPhone clips are HDR (HLG/BT.2020). Always tone-map them to SDR BT.709 first (zscale npl=203 + tonemap=mobius:desat=0) and use grade "true" (no kodak/faded) on vlogs, or the colours come out washed out.
